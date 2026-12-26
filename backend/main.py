@@ -59,6 +59,12 @@ async def read_route(request: RouteRequest) -> dict:
         route = await get_route(request.origin, request.destination, city_context)
     except RouteLookupError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        # Keep unexpected provider/API errors readable instead of returning a blank 500.
+        raise HTTPException(
+            status_code=503,
+            detail="Location search is temporarily unavailable. Please try again in a moment."
+        ) from exc
 
     return {
         "origin": route["matched_origin"],
