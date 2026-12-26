@@ -13,6 +13,8 @@ Mathura, Uttar Pradesh is the first research pilot, not the project's geographic
 ## Current backend features
 
 - FastAPI application with a health endpoint.
+- `POST /route` geocodes two Indian places and returns driving distance and estimated duration using OpenStreetMap-based services.
+- Route duration is clearly labelled as a routing estimate, not live traffic. Route lookup does not invent or calculate fares.
 - India-wide city registry structure.
 - `GET /cities` lists cities currently entered in the registry.
 - `GET /cities/{city_code}/fare-status` reports whether automated estimates are enabled.
@@ -47,7 +49,7 @@ Sources:
 1. Build the nationwide city registry and API foundation.
 2. Verify Mathura's route-fare chart from primary local sources.
 3. Research separate auto-rickshaw, e-rickshaw, and taxi rules.
-4. Add route-distance lookup and transparent calculations for verified cases only.
+4. Add transparent fare calculations only for verified city/vehicle combinations.
 5. Expand the registry city by city across India.
 6. Add a simple user interface and automated tests.
 7. Explore machine-learning features only after collecting enough reliable, consented data.
@@ -74,4 +76,4 @@ Open http://127.0.0.1:8000, then visit:
 
 ## Current status
 
-Nationwide-ready backend foundation with initial Mathura fare research. Automated fare estimates are intentionally disabled pending primary-source verification of local route tariffs.
+Nationwide-ready backend foundation with an India-focused place-to-place route lookup and initial Mathura fare research. Route distance is available through OpenStreetMap-based services; live traffic and automated fare estimates are not enabled.
