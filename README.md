@@ -2,37 +2,52 @@
 
 **Know the route. Know the traffic. Know the fair fare.**
 
-FairFare India is an educational project exploring how passengers can estimate a reasonable auto-rickshaw or taxi fare before accepting a quoted price.
+FairFare India is an educational project exploring how passengers can understand route information and compare a quoted auto-rickshaw or taxi fare with documented local fare information.
 
 ## Nationwide vision
 
-FairFare is designed for **India-wide coverage**. It uses a city registry so that each city can have its own verified fare rules, vehicle categories, sources, and verification dates. We will not apply one city's rates to another city.
+FairFare is designed for **India-wide coverage**. It uses a city registry so each city can have its own verified fare rules, vehicle categories, sources, and verification dates. One city's rates will never be applied to another city.
 
-The first pilot city in the registry is Mathura, Uttar Pradesh. This is a development starting point, not a limit on the project's intended coverage. More cities can be added through data entries without redesigning the API.
+Mathura, Uttar Pradesh is the first research pilot, not the project's geographic limit.
 
 ## Current backend features
 
-- FastAPI application with health endpoint.
+- FastAPI application with a health endpoint.
 - India-wide city registry structure.
 - `GET /cities` lists cities currently entered in the registry.
-- `GET /cities/{city_code}/fare-status` reports whether that city's fare rules have been verified.
-- Fare estimates remain disabled for a city until its local fare rules are verified and documented.
+- `GET /cities/{city_code}/fare-status` reports whether automated estimates are enabled.
+- `GET /cities/{city_code}/fare-rules` returns sourced fare-rule research and its verification status.
+- Automated estimates remain disabled until the applicable local rules are confirmed from primary sources.
+
+## Mathura research status (26 December 2026)
+
+Research has identified:
+- A Uttar Pradesh Government notification dated 28 November 2024 setting a maximum fare rate of **₹8.30 per kilometre or part thereof** for e-rickshaws operating as contract carriages in Uttar Pradesh. This is not a conventional auto-rickshaw or taxi tariff.
+- A Navbharat Times report dated 8 December 2025 stating that the Mathura Junction Railway Station to Shri Krishna Janmabhoomi route fare was set at **₹20**, under a route plan reported to take effect on 1 January 2026.
+- An Amar Ujala report dated 5 February 2026 confirming that route-chart and fare-list banners for e-rickshaws and auto-rickshaws were installed in Mathura.
+
+The route fare is currently recorded as **reported by local news, pending the primary official route-fare order or a legible official fare-chart copy**. The ₹8.30 state notification is recorded separately and must not be confused with the route fare. No verified local taxi tariff or general conventional auto-rickshaw meter tariff has been established.
+
+Sources:
+- [Uttar Pradesh Government notification (PDF)](https://upidadv.up.gov.in/upload/PublicationRequest/158093/SachivalyaLKO291124Notification638684828353936739.pdf)
+- [Navbharat Times: Mathura-Vrindavan route fares](https://navbharattimes.indiatimes.com/state/uttar-pradesh/mathura/auto-rickshaws-and-e-rickshaws-fares-and-routes-fixed-in-mathura-and-vrindavan-here-is-rate-list/articleshow/125831011.cms)
+- [Amar Ujala: route and fare-list banners installed](https://www.amarujala.com/amp/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05)
 
 ## Data and accuracy principles
 
-- Never use a single fare rate for all Indian cities.
+- Never use one fare rate for all Indian cities.
 - Never invent city fare rates or present unverified rates as official.
-- Record the source and last verification date for every city's fare rules.
+- Store the source, scope, vehicle type, and verification date for every fare rule.
+- Distinguish official notifications, local route-fare reports, platform prices, and user-reported quotes.
 - Do not present simulated traffic as live traffic.
-- Clearly distinguish official fare rules, estimates, user-reported quotes, and unavailable data.
-- This project is not a ride-booking service and does not guarantee the fare a driver will charge.
+- If reliable fare information is unavailable, say so instead of displaying a made-up estimate.
 
 ## Roadmap
 
 1. Build the nationwide city registry and API foundation.
-2. Research and verify Mathura auto-rickshaw and taxi fare rules.
-3. Add routing and distance lookup.
-4. Implement transparent estimates only for cities with verified rules.
+2. Verify Mathura's route-fare chart from primary local sources.
+3. Research separate auto-rickshaw, e-rickshaw, and taxi rules.
+4. Add route-distance lookup and transparent calculations for verified cases only.
 5. Expand the registry city by city across India.
 6. Add a simple user interface and automated tests.
 7. Explore machine-learning features only after collecting enough reliable, consented data.
@@ -53,8 +68,10 @@ uvicorn backend.main:app --reload
 Open http://127.0.0.1:8000, then visit:
 - http://127.0.0.1:8000/health
 - http://127.0.0.1:8000/cities
+- http://127.0.0.1:8000/cities/mathura/fare-status
+- http://127.0.0.1:8000/cities/mathura/fare-rules
 - http://127.0.0.1:8000/docs
 
 ## Current status
 
-Nationwide-ready backend foundation. Mathura is the first pilot registry entry. No city fare rules have been marked verified, so fare estimates are not yet enabled.
+Nationwide-ready backend foundation with initial Mathura fare research. Automated fare estimates are intentionally disabled pending primary-source verification of local route tariffs.
