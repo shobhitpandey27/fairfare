@@ -11,7 +11,7 @@ app = FastAPI(
     title="FairFare India API",
     description=(
         "A nationwide-ready prototype for transparent local travel route and fare information. "
-        "Route distances use OpenStreetMap routing; fare estimates require verified city rules."
+        "Routes use TomTom live traffic when configured, with OpenStreetMap routing as a fallback; fare estimates require verified city rules."
     ),
     version="0.5.0",
 )
@@ -86,15 +86,15 @@ async def read_route(request: RouteRequest) -> dict:
         "original_origin": request.origin,
         "original_destination": request.destination,
         **route,
-        "traffic_status": "not_available",
         "fare_estimate": None,
         "fare_message": (
             "Route distance is available, but FairFare does not calculate a fare "
             "until the applicable local vehicle fare rules are verified."
         ),
         "data_notice": (
-            "Route and distance are supplied by OpenStreetMap-based services. "
-            "The displayed travel duration is a routing estimate, not live traffic."
+            "Live traffic-aware journey time is supplied by TomTom when configured. "
+            "If live traffic is unavailable, the route falls back to an OpenStreetMap "
+            "journey-time estimate."
         ),
     }
 
