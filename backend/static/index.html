@@ -42,9 +42,9 @@
         <div id="error" class="error" role="alert"></div>
         <div id="result" class="result" aria-live="polite">
           <span class="pill">Route found</span><h2>Your route overview</h2>
-          <div class="metrics"><div class="metric"><strong id="distance">—</strong><span>Road distance</span></div><div class="metric"><strong id="duration">—</strong><span>Estimated time</span></div></div>
+          <div class="metrics"><div class="metric"><strong id="distance">—</strong><span>Road distance</span></div><div class="metric"><strong id="duration">—</strong><span id="durationLabel">Estimated time (no live traffic)</span></div></div>
           <div class="route-line"><div><span class="dot"></span><b>From:</b> <span id="fromText"></span></div><div><span class="dot"></span><b>To:</b> <span id="toText"></span></div></div>
-          <p class="hint" id="provider"></p>
+          <p class="hint" id="provider"></p><p class="hint" id="trafficInfo" aria-live="polite"></p>
           <div class="fare-check">
             <h2>Check the driver's fare</h2>
             <p class="sub">Enter the vehicle type and the amount the driver quoted. FairFare will compare it with a route-specific reference when one is available.</p>
@@ -60,8 +60,8 @@
       </section>
       <aside class="card side">
         <h2>FairFare's promise</h2><p class="sub">Useful information, without made-up prices.</p>
-        <ul class="side-list"><li><b>Route distance:</b> calculated from OpenStreetMap road data.</li><li><b>Journey time:</b> routing estimate, not a live traffic prediction.</li><li><b>Fare information:</b> city- and vehicle-specific; shown only after verification.</li><li><b>India-wide goal:</b> local rules are researched separately for each city.</li></ul>
-        <div class="notice">No live traffic feed or automatic fare quote is available yet. If local rates are not verified, FairFare will say so.</div>
+        <ul class="side-list"><li><b>Route distance:</b> calculated from OpenStreetMap road data.</li><li><b>Journey time:</b> live traffic-aware ETA when TomTom is configured; otherwise a route estimate.</li><li><b>Fare information:</b> city- and vehicle-specific; shown only after verification.</li><li><b>India-wide goal:</b> local rules are researched separately for each city.</li></ul>
+        <div class="notice">Live traffic requires a TomTom API key configured by the project owner. Without it, FairFare uses its OpenStreetMap route-time estimate. Automatic fare quotes remain disabled until local rates are verified.</div>
       </aside>
     </div>
   </main>
@@ -125,10 +125,19 @@
         if(!response.ok)throw new Error(data.detail||"Could not calculate this route. Please check the locations and try again.");
         document.getElementById("distance").textContent=data.distance_km+" km";
         document.getElementById("duration").textContent=data.estimated_duration_minutes+" min";
+        const isLiveTraffic=data.traffic_status==="live";
+        document.getElementById("durationLabel").textContent=isLiveTraffic?"Live traffic ETA":"Estimated time (no live traffic)";
         document.getElementById("fromText").textContent=data.origin;
         document.getElementById("toText").textContent=data.destination;
-        document.getElementById("provider").textContent="Route data: "+data.route_provider+". Duration is an estimate, not live traffic.";
-        lastRoute=data;document.getElementById("fareMessage").textContent="Traffic information is not live yet. Journey time is a route estimate.";document.getElementById("fareOutput").style.display="none";
+        document.getElementById("provider").textContent="Route data: "+data.route_provider+".";
+        const trafficInfo=document.getElementById("trafficInfo");
+        if(isLiveTraffic){
+          const delay=data.traffic_delay_minutes;
+          trafficInfo.textContent="Live traffic data from TomTom"+(delay!==null&&delay!==undefined?". Estimated traffic delay: "+delay+" min.":"; delay detail unavailable.")+" Updated: "+new Date(data.traffic_updated_at).toLocaleTimeString()+".";
+        }else{
+          trafficInfo.textContent="Live traffic is not configured or temporarily unavailable. This journey time is a route estimate only.";
+        }
+        lastRoute=data;document.getElementById("fareMessage").textContent="Fare guidance is shown only when a reliable local fare reference is available.";document.getElementById("fareOutput").style.display="none";
         errorBox.style.display="none";errorBox.style.color="#a32929";result.style.display="block";
       }catch(err){
         errorBox.style.color="#a32929";
