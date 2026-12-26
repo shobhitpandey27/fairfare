@@ -10,6 +10,7 @@ import asyncio
 import difflib
 import os
 import re
+from datetime import datetime, timezone
 
 import httpx
 
@@ -277,7 +278,9 @@ async def get_route(
                 if traffic_routes:
                     summary = traffic_routes[0].get("summary") or {}
                     live_seconds = summary.get("liveTrafficIncidentsTravelTimeInSeconds")
-                    travel_seconds = live_seconds or summary.get("travelTimeInSeconds")
+                    # Only claim live traffic when TomTom explicitly returns
+                    # its real-time speed-based travel-time field.
+                    travel_seconds = live_seconds
                     distance_meters = summary.get("lengthInMeters")
                     if travel_seconds and distance_meters:
                         no_traffic_seconds = summary.get("noTrafficTravelTimeInSeconds")
@@ -295,9 +298,7 @@ async def get_route(
                                 round(float(delay_seconds) / 60, 1)
                                 if delay_seconds is not None else None
                             ),
-                            "traffic_updated_at": __import__("datetime").datetime.now(
-                                __import__("datetime").timezone.utc
-                            ).isoformat(),
+                            "traffic_updated_at": datetime.now(timezone.utc).isoformat(),
                             "matched_origin": start[2],
                             "matched_destination": end[2],
                             "origin_corrected": start[2].lower() != cleaned_lower(origin),
