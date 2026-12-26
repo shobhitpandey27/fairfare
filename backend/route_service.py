@@ -32,6 +32,9 @@ def _clean_place(place: str) -> str:
 # Unknown proper nouns are left untouched; Photon still gets the original text.
 _LOCATION_WORDS = {
     "airport", "bus", "central", "chowk", "circle", "colony", "crossing",
+    "bypass", "district", "expressway", "highway", "locality", "municipal",
+    "panchayat", "tehsil", "taluka", "village", "town", "block", "sector",
+    "industrial", "estate", "phase", "extension", "enclave", "residency",
     "darbar", "gate", "ghat", "hospital", "junction", "mandir", "market",
     "masjid", "mahal", "mandir", "metro", "nagar", "palace", "park",
     "railway", "road", "school", "station", "street", "temple", "terminal",
@@ -42,6 +45,31 @@ _LOCATION_WORDS = {
     "vrindavan", "indore", "bengaluru", "bangalore", "goa", "noida",
     "gurgaon", "gurugram", "chandigarh", "jodhpur", "udaipur", "rishikesh",
     "haridwar", "shimla", "srinagar", "kochi", "thiruvananthapuram",
+    # States and union territories: preserve these names during fuzzy correction.
+    "andhra", "pradesh", "arunachal", "assam", "bihar", "chhattisgarh",
+    "chattisgarh", "gujarat", "haryana", "himachal", "jharkhand", "karnataka",
+    "kerala", "madhya", "maharashtra", "manipur", "meghalaya", "mizoram",
+    "nagaland", "odisha", "orissa", "punjab", "rajasthan", "sikkim",
+    "tamil", "nadu", "telangana", "tripura", "uttar", "uttarakhand",
+    "uttaranchal", "west", "bengal", "andaman", "nicobar", "chandigarh",
+    "dadra", "nagar", "haveli", "daman", "diu", "delhi", "ladakh",
+    "lakshadweep", "puducherry", "pondicherry",
+    # Additional major Indian cities and regional centres.
+    "ajmer", "aligarh", "allahabad", "prayagraj", "ambala", "anand",
+    "asansol", "bareilly", "belgaum", "belagavi", "berhampur", "bhilai",
+    "bhubaneswar", "bikaner", "bilaspur", "bokaro", "coimbatore", "cuttack",
+    "dehradun", "dhanbad", "durgapur", "erode", "faridabad", "firozabad",
+    "ghaziabad", "gorakhpur", "guntur", "gwalior", "hisar", "hubli", "imphal",
+    "jabalpur", "jalgaon", "jalandhar", "jamnagar", "jamshedpur", "jhansi",
+    "kakinada", "kannur", "karnal", "khammam", "kolhapur", "kollam", "kota",
+    "kottayam", "kurnool", "ludhiana", "madurai", "mangalore", "mangaluru",
+    "meerut", "moradabad", "mysore", "mysuru", "muzaffarpur", "nellore",
+    "nashik", "panaji", "panchkula", "ranchi", "rohtak", "rourkela",
+    "saharanpur", "salem", "sangli", "siliguri", "solapur", "thanjavur",
+    "thrissur", "tiruchirappalli", "trichy", "tirunelveli", "udaipur",
+    "ujjain", "vadodara", "vapi", "vijayawada", "visakhapatnam", "vizag",
+    "warangal", "itanagar", "kohima", "aizawl", "gangtok", "agartala",
+    "shillong", "dispur", "raipur", "rourkela", "sambalpur", "tirupati",
 }
 _JOINED_ALIASES = {
     "redfort": "red fort",
@@ -63,11 +91,17 @@ def _spell_correct_words(place: str) -> str:
             corrected.append(token)
             continue
         prefix, word, suffix = match.groups()
-        if len(word) < 4 or word.lower() in _LOCATION_WORDS:
+        lowered = word.lower()
+        # Expand joined landmark names even when followed by a city, e.g.
+        # "Redfort Delhi" -> "red fort Delhi".
+        if lowered in _JOINED_ALIASES:
+            corrected.append(prefix + _JOINED_ALIASES[lowered] + suffix)
+            continue
+        if len(word) < 4 or lowered in _LOCATION_WORDS:
             corrected.append(token)
             continue
         choices = difflib.get_close_matches(
-            word.lower(), _LOCATION_WORDS, n=1, cutoff=0.84
+            lowered, _LOCATION_WORDS, n=1, cutoff=0.86
         )
         corrected.append(
             prefix + (choices[0] if choices else word) + suffix
