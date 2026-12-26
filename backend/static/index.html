@@ -67,9 +67,11 @@
   </main>
   <footer>FairFare India is an educational project. Route results depend on public mapping services and may be incomplete. <a href="/docs">API documentation</a> · <a href="/health">Service status</a></footer>
   <script>
-    let lastRoute=null;\n    const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
+    let lastRoute=null;
+    const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
     form.addEventListener("submit",async event=>{
-      event.preventDefault();errorBox.style.display="none";result.style.display="none";btn.disabled=true;btn.textContent="Finding route…";
+      event.preventDefault();errorBox.style.display="none";errorBox.textContent="";result.style.display="none";btn.disabled=true;btn.textContent="Finding route…";
+      errorBox.style.display="block";errorBox.style.color="#684d16";errorBox.textContent="Searching for both locations and calculating the road route. This may take a little time…";
       const payload={origin:form.origin.value.trim(),destination:form.destination.value.trim()};
       if(form.city_code.value.trim())payload.city_code=form.city_code.value.trim();
       try{
@@ -82,8 +84,8 @@
         document.getElementById("toText").textContent=data.destination;
         document.getElementById("provider").textContent="Route data: "+data.route_provider+". Duration is an estimate, not live traffic.";
         lastRoute=data;document.getElementById("fareMessage").textContent="Traffic information is not live yet. Journey time is a route estimate.";document.getElementById("fareOutput").style.display="none";
-        result.style.display="block";
-      }catch(err){errorBox.textContent=err.message;errorBox.style.display="block";}
+        errorBox.style.display="none";errorBox.style.color="#a32929";result.style.display="block";
+      }catch(err){errorBox.style.color="#a32929";errorBox.textContent=err.message||"Something went wrong while searching. Please try again.";errorBox.style.display="block";}
       finally{btn.disabled=false;btn.textContent="Find route and distance";}
     });
     document.getElementById("checkFareBtn").addEventListener("click",async()=>{
