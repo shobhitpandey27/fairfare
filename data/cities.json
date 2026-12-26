@@ -1,0 +1,17 @@
+{
+  "country": "India",
+  "coverage_model": "nationwide_city_registry",
+  "cities": [
+    {
+      "city_code": "mathura",
+      "city": "Mathura",
+      "state": "Uttar Pradesh",
+      "status": "pilot",
+      "fare_rules_status": "not_verified",
+      "supported_vehicle_types": ["auto_rickshaw", "taxi"],
+      "fare_source": null,
+      "last_verified": null,
+      "notes": "Pilot city selected. Do not calculate fares until authoritative local rates are researched and documented."
+    }
+  ]
+}
