@@ -16,7 +16,7 @@
     h2{font-size:1.2rem;margin:0 0 5px}.sub{color:var(--muted);font-size:.92rem;margin:0 0 20px}
     label{display:block;font-weight:650;font-size:.9rem;margin:15px 0 7px}input{width:100%;padding:13px 14px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;color:var(--ink);background:#fff}input:focus{outline:3px solid #1769aa22;border-color:var(--blue)}
     button{width:100%;margin-top:20px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:700 1rem inherit;padding:14px;cursor:pointer}button:hover{background:#10588f}button:disabled{opacity:.6;cursor:wait}
-    .hint{font-size:.82rem;color:var(--muted);margin:10px 0 0}.notice{background:#fff8e8;border:1px solid #f0d9a4;border-radius:12px;padding:14px;color:#684d16;font-size:.9rem;margin-top:18px}
+    .hint{font-size:.82rem;color:var(--muted);margin:10px 0 0}.fare-check{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}.fare-check select,.fare-check input{width:100%;padding:12px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;background:#fff}.fare-output{display:none;margin-top:14px;padding:14px;border-radius:12px;background:#eef5fb}.notice{background:#fff8e8;border:1px solid #f0d9a4;border-radius:12px;padding:14px;color:#684d16;font-size:.9rem;margin-top:18px}
     .result{display:none;margin-top:20px;border-top:1px solid var(--line);padding-top:18px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.metric{background:#f1f6fb;border-radius:12px;padding:14px}.metric strong{display:block;font-size:1.45rem;color:var(--navy)}.metric span{font-size:.82rem;color:var(--muted)}
     .route-line{border-left:2px solid #b9cddd;margin:12px 0 12px 7px;padding:0 0 0 18px}.route-line div{margin:8px 0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--blue);margin-left:-23px;margin-right:12px}
     .side-list{padding-left:18px;color:var(--muted);font-size:.92rem}.side-list li{margin:10px 0}.pill{display:inline-block;background:#e8f5ef;color:var(--green);font-weight:700;font-size:.76rem;padding:4px 9px;border-radius:999px;margin-bottom:12px}
@@ -45,6 +45,16 @@
           <div class="metrics"><div class="metric"><strong id="distance">—</strong><span>Road distance</span></div><div class="metric"><strong id="duration">—</strong><span>Estimated time</span></div></div>
           <div class="route-line"><div><span class="dot"></span><b>From:</b> <span id="fromText"></span></div><div><span class="dot"></span><b>To:</b> <span id="toText"></span></div></div>
           <p class="hint" id="provider"></p>
+          <div class="fare-check">
+            <h2>Check the driver's fare</h2>
+            <p class="sub">Enter the vehicle type and the amount the driver quoted. FairFare will compare it with a route-specific reference when one is available.</p>
+            <label for="vehicleType">Vehicle type</label>
+            <select id="vehicleType"><option value="auto_rickshaw">Auto-rickshaw</option><option value="e_rickshaw">E-rickshaw</option><option value="taxi">Taxi</option></select>
+            <label for="quotedFare">Driver's quoted fare (₹)</label>
+            <input id="quotedFare" type="number" min="1" max="100000" step="1" placeholder="e.g. 150">
+            <button id="checkFareBtn" type="button">Check this fare</button>
+            <div id="fareOutput" class="fare-output" aria-live="polite"></div>
+          </div>
           <div class="notice" id="fareMessage"></div>
         </div>
       </section>
@@ -57,7 +67,7 @@
   </main>
   <footer>FairFare India is an educational project. Route results depend on public mapping services and may be incomplete. <a href="/docs">API documentation</a> · <a href="/health">Service status</a></footer>
   <script>
-    const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
+    let lastRoute=null;\n    const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
     form.addEventListener("submit",async event=>{
       event.preventDefault();errorBox.style.display="none";result.style.display="none";btn.disabled=true;btn.textContent="Finding route…";
       const payload={origin:form.origin.value.trim(),destination:form.destination.value.trim()};
@@ -71,11 +81,31 @@
         document.getElementById("fromText").textContent=data.origin;
         document.getElementById("toText").textContent=data.destination;
         document.getElementById("provider").textContent="Route data: "+data.route_provider+". Duration is an estimate, not live traffic.";
-        document.getElementById("fareMessage").textContent=data.fare_message;
+        lastRoute=data;document.getElementById("fareMessage").textContent="Traffic information is not live yet. Journey time is a route estimate.";document.getElementById("fareOutput").style.display="none";
         result.style.display="block";
       }catch(err){errorBox.textContent=err.message;errorBox.style.display="block";}
       finally{btn.disabled=false;btn.textContent="Find route and distance";}
     });
+    document.getElementById("checkFareBtn").addEventListener("click",async()=>{
+      const output=document.getElementById("fareOutput"),amount=Number(document.getElementById("quotedFare").value);
+      if(!lastRoute){output.textContent="Find a route first.";output.style.display="block";return;}
+      if(!Number.isFinite(amount)||amount<=0){output.textContent="Enter the fare quoted by the driver.";output.style.display="block";return;}
+      const cityCode=form.city_code.value.trim();
+      if(!cityCode){output.textContent="Enter a city code to check available local fare references. For the current pilot, use mathura.";output.style.display="block";return;}
+      const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";
+      try{
+        const response=await fetch("/fare-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city_code:cityCode,origin:lastRoute.origin,destination:lastRoute.destination,vehicle_type:document.getElementById("vehicleType").value,quoted_fare:amount})});
+        const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not check this fare.");
+        output.replaceChildren();
+        const title=document.createElement("strong");title.textContent=data.available?data.verdict:"No verified route reference yet";output.appendChild(title);
+        const detail=document.createElement("p");detail.textContent=data.available?("Reported reference: ₹"+data.reference_fare_inr+" · Your quote: ₹"+data.quoted_fare_inr+" · Difference: "+(data.difference_inr>=0?"+":"")+"₹"+data.difference_inr+" ("+data.difference_percent+"%)"):data.message;output.appendChild(detail);
+        if(data.warning){const warning=document.createElement("p");warning.textContent=data.warning;output.appendChild(warning);}
+        if(data.source_url){const link=document.createElement("a");link.href=data.source_url;link.target="_blank";link.rel="noopener";link.textContent="View fare reference source";output.appendChild(link);}
+        output.style.display="block";
+      }catch(err){output.textContent=err.message;output.style.display="block";}
+      finally{button.disabled=false;button.textContent="Check this fare";}
+    });
+
   </script>
 </body>
 </html>
