@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend.city_registry import get_city, list_cities
-from backend.route_service import RouteLookupError, get_route
+from backend.route_service import RouteLookupError, get_route, suggest_places
 
 app = FastAPI(
     title="FairFare India API",
@@ -52,6 +52,12 @@ def read_cities() -> dict:
         "coverage_model": "nationwide_city_registry",
         "cities": list_cities(),
     }
+
+
+@app.get("/suggest")
+async def read_place_suggestions(q: str = Field(min_length=3, max_length=160)) -> dict:
+    """Suggest matching Indian places while the visitor types."""
+    return {"suggestions": await suggest_places(q)}
 
 
 @app.post("/route")
