@@ -1,15 +1,23 @@
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
 from backend.city_registry import get_city, list_cities
+from backend.route_service import RouteLookupError, get_route
 
 app = FastAPI(
     title="FairFare India API",
     description=(
-        "A nationwide-ready prototype for transparent local travel fare information. "
-        "Automated estimates are enabled only after city-specific rules are verified."
+        "A nationwide-ready prototype for transparent local travel route and fare information. "
+        "Route distances use OpenStreetMap routing; fare estimates require verified city rules."
     ),
-    version="0.3.0",
+    version="0.4.0",
 )
+
+
+class RouteRequest(BaseModel):
+    origin: str = Field(min_length=3, max_length=200, description="Indian pickup address or place")
+    destination: str = Field(min_length=3, max_length=200, description="Indian destination address or place")
+    city_code: str | None = Field(default=None, description="Optional city registry code, e.g. mathura")
 
 
 @app.get("/")
@@ -18,7 +26,7 @@ def read_root() -> dict[str, str]:
         "project": "FairFare India",
         "message": "Know the route. Know the traffic. Know the fair fare.",
         "coverage": "India - city-by-city verified data",
-        "status": "foundation",
+        "status": "route lookup prototype",
     }
 
 
@@ -34,6 +42,36 @@ def read_cities() -> dict:
         "country": "India",
         "coverage_model": "nationwide_city_registry",
         "cities": list_cities(),
+    }
+
+
+@app.post("/route")
+async def read_route(request: RouteRequest) -> dict:
+    """Geocode two Indian places and return an OpenStreetMap driving route."""
+    if request.city_code:
+        city = get_city(request.city_code)
+        if city is None:
+            raise HTTPException(status_code=404, detail="City is not in the registry yet.")
+
+    try:
+        route = await get_route(request.origin, request.destination)
+    except RouteLookupError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return {
+        "origin": request.origin,
+        "destination": request.destination,
+        **route,
+        "traffic_status": "not_available",
+        "fare_estimate": None,
+        "fare_message": (
+            "Route distance is available, but FairFare does not calculate a fare "
+            "until the applicable local vehicle fare rules are verified."
+        ),
+        "data_notice": (
+            "Route and distance are supplied by OpenStreetMap-based services. "
+            "The displayed travel duration is a routing estimate, not live traffic."
+        ),
     }
 
 
