@@ -8,6 +8,7 @@ hosted/self-managed provider.
 
 import asyncio
 import difflib
+import os
 import re
 
 import httpx
@@ -251,6 +252,63 @@ async def get_route(
     ) as client:
         start = await _geocode(client, origin, city_context)
         end = await _geocode(client, destination, city_context)
+        tomtom_key = os.getenv("TOMTOM_API_KEY", "").strip()
+        if tomtom_key:
+            tomtom_locations = "{},{}:{},{}".format(
+                start[1], start[0], end[1], end[0]
+            )
+            try:
+                traffic_response = await client.get(
+                    "https://api.tomtom.com/routing/1/calculateRoute/{}/json".format(
+                        tomtom_locations
+                    ),
+                    params={
+                        "key": tomtom_key,
+                        "traffic": "true",
+                        "computeTravelTimeFor": "all",
+                        "sectionType": "traffic",
+                        "travelMode": "car",
+                        "routeType": "fastest",
+                    },
+                )
+                traffic_response.raise_for_status()
+                traffic_payload = traffic_response.json()
+                traffic_routes = traffic_payload.get("routes") or []
+                if traffic_routes:
+                    summary = traffic_routes[0].get("summary") or {}
+                    live_seconds = summary.get("liveTrafficIncidentsTravelTimeInSeconds")
+                    travel_seconds = live_seconds or summary.get("travelTimeInSeconds")
+                    distance_meters = summary.get("lengthInMeters")
+                    if travel_seconds and distance_meters:
+                        no_traffic_seconds = summary.get("noTrafficTravelTimeInSeconds")
+                        delay_seconds = (
+                            max(0, int(live_seconds) - int(no_traffic_seconds))
+                            if live_seconds is not None and no_traffic_seconds is not None
+                            else summary.get("trafficDelayInSeconds")
+                        )
+                        return {
+                            "distance_km": round(float(distance_meters) / 1000, 2),
+                            "estimated_duration_minutes": round(float(travel_seconds) / 60),
+                            "route_provider": "TomTom Routing API",
+                            "traffic_status": "live",
+                            "traffic_delay_minutes": (
+                                round(float(delay_seconds) / 60, 1)
+                                if delay_seconds is not None else None
+                            ),
+                            "traffic_updated_at": __import__("datetime").datetime.now(
+                                __import__("datetime").timezone.utc
+                            ).isoformat(),
+                            "matched_origin": start[2],
+                            "matched_destination": end[2],
+                            "origin_corrected": start[2].lower() != cleaned_lower(origin),
+                            "destination_corrected": end[2].lower() != cleaned_lower(destination),
+                            "origin_coordinates": {"latitude": start[1], "longitude": start[0]},
+                            "destination_coordinates": {"latitude": end[1], "longitude": end[0]},
+                        }
+            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                # Keep route search available if the live-traffic provider is unavailable.
+                pass
+
         coordinates = "{},{};{},{}".format(start[0], start[1], end[0], end[1])
         try:
             response = await client.get(
@@ -274,6 +332,9 @@ async def get_route(
         "distance_km": round(float(best["distance"]) / 1000, 2),
         "estimated_duration_minutes": round(float(best["duration"]) / 60),
         "route_provider": "OpenStreetMap data via OSRM",
+        "traffic_status": "not_available",
+        "traffic_delay_minutes": None,
+        "traffic_updated_at": None,
         "matched_origin": start[2],
         "matched_destination": end[2],
         "origin_corrected": start[2].lower() != cleaned_lower(origin),
