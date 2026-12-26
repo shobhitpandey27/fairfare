@@ -8,7 +8,11 @@
       "state": "Uttar Pradesh",
       "status": "pilot",
       "fare_rules_status": "partially_documented",
-      "supported_vehicle_types": ["auto_rickshaw", "e_rickshaw", "taxi"],
+      "supported_vehicle_types": [
+        "auto_rickshaw",
+        "e_rickshaw",
+        "taxi"
+      ],
       "estimate_available": false,
       "last_researched": "2026-12-26",
       "fare_rules": {
@@ -24,15 +28,59 @@
         },
         "reported_fixed_routes": [
           {
-            "origin": "Mathura Junction Railway Station",
-            "destination": "Shri Krishna Janmabhoomi",
-            "amount_inr": 20,
-            "vehicle_types_reported": ["auto_rickshaw", "e_rickshaw"],
+            "origin": "Mathura Cantt Railway Station",
+            "destination": "Tank Chauraha / New Bus Stand",
+            "amount_inr": 10,
+            "vehicle_types_reported": [
+              "auto_rickshaw",
+              "e_rickshaw"
+            ],
             "effective_date_reported": "2026-01-01",
             "status": "reported_by_reputable_local_news_pending_primary_document",
             "source_url": "https://navbharattimes.indiatimes.com/state/uttar-pradesh/mathura/auto-rickshaws-and-e-rickshaws-fares-and-routes-fixed-in-mathura-and-vrindavan-here-is-rate-list/articleshow/125831011.cms",
-            "corroborating_context_url": "https://www.amarujala.com/amp/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05",
-            "notes": "News report says the route fare plan was introduced from 1 January 2026. A primary official route-fare order or legible official fare-chart copy is still needed before enabling automated estimates."
+            "corroborating_context_url": "https://www.amarujala.com/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05",
+            "notes": "Reported fixed route fare; verify the current displayed fare chart and route endpoints before using for automated estimates."
+          },
+          {
+            "origin": "New Bus Stand",
+            "destination": "Goverdhan Chauraha / Deeg Gate",
+            "amount_inr": 10,
+            "vehicle_types_reported": [
+              "auto_rickshaw",
+              "e_rickshaw"
+            ],
+            "effective_date_reported": "2026-01-01",
+            "status": "reported_by_reputable_local_news_pending_primary_document",
+            "source_url": "https://navbharattimes.indiatimes.com/state/uttar-pradesh/mathura/auto-rickshaws-and-e-rickshaws-fares-and-routes-fixed-in-mathura-and-vrindavan-here-is-rate-list/articleshow/125831011.cms",
+            "corroborating_context_url": "https://www.amarujala.com/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05",
+            "notes": "Reported fixed route fare; verify the current displayed fare chart and route endpoints before using for automated estimates."
+          },
+          {
+            "origin": "Mathura Junction Railway Station",
+            "destination": "Shri Krishna Janmabhoomi",
+            "amount_inr": 20,
+            "vehicle_types_reported": [
+              "auto_rickshaw",
+              "e_rickshaw"
+            ],
+            "effective_date_reported": "2026-01-01",
+            "status": "reported_by_reputable_local_news_pending_primary_document",
+            "source_url": "https://navbharattimes.indiatimes.com/state/uttar-pradesh/mathura/auto-rickshaws-and-e-rickshaws-fares-and-routes-fixed-in-mathura-and-vrindavan-here-is-rate-list/articleshow/125831011.cms",
+            "corroborating_context_url": "https://www.amarujala.com/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05",
+            "notes": "Reported fixed route fare; verify the current displayed fare chart and route endpoints before using for automated estimates."
+          },
+          {
+            "origin": "Mathura Junction Railway Station",
+            "destination": "Atalla Chungi, Vrindavan",
+            "amount_inr": 40,
+            "vehicle_types_reported": [
+              "auto_rickshaw",
+              "e_rickshaw"
+            ],
+            "effective_date_reported": "2026-01-01",
+            "status": "reported_by_reputable_local_news_pending_primary_document",
+            "source_url": "https://navbharattimes.indiatimes.com/state/uttar-pradesh/mathura/auto-rickshaws-and-e-rickshaws-fares-and-routes-fixed-in-mathura-and-vrindavan-here-is-rate-list/articleshow/125831011.cms",
+            "notes": "Reported inter-city route fare; verify the current displayed fare chart and whether the service is available on the selected route."
           }
         ],
         "taxi": {
@@ -63,6 +111,12 @@
           "date": "2026-02-05",
           "url": "https://www.amarujala.com/amp/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05",
           "supports": "Reports that municipal and traffic police teams installed route-chart and fare-list banners for e-rickshaws and auto-rickshaws in Mathura."
+        },
+        {
+          "publisher": "Vrindavan Today",
+          "date": "2025-12-08",
+          "url": "https://vrindavantoday.in/12030-2/",
+          "supports": "Reports route-wise fares for designated Vrindavan e-rickshaw routes; kept as a separate source and not mixed into Mathura route fares."
         }
       ],
       "notes": "Mathura is the first pilot city, not the project's geographic limit. Some fare information has been found, but not enough primary local evidence exists to enable automated fare estimates. Keep estimates disabled until verified."
