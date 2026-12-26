@@ -4,59 +4,102 @@ Respect the public service usage policies. For production use, configure a
 hosted geocoder/router or self-host these services rather than relying on demos.
 """
 
+import asyncio
+import re
+
 import httpx
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
-HEADERS = {"User-Agent": "FairFareIndia/0.1 (educational route lookup prototype)"}
-TIMEOUT = httpx.Timeout(15.0, connect=8.0)
+HEADERS = {"User-Agent": "FairFareIndia/0.2 (educational route lookup prototype)"}
+TIMEOUT = httpx.Timeout(20.0, connect=8.0)
 
 
 class RouteLookupError(Exception):
     """Raised when a place cannot be found or a route cannot be calculated."""
 
 
-async def _geocode(client: httpx.AsyncClient, place: str) -> tuple[float, float]:
-    try:
-        response = await client.get(
-            NOMINATIM_URL,
-            params={
-                "q": place,
-                "format": "jsonv2",
-                "limit": 1,
-                "countrycodes": "in",
-            },
+def _clean_place(place: str) -> str:
+    """Remove accidental leading list markers and normalize whitespace."""
+    return re.sub(r"^[\s\-–—•]+", "", place).strip()
+
+
+def _place_queries(place: str, city_context: str | None) -> list[str]:
+    cleaned = _clean_place(place)
+    if city_context and city_context.lower() not in cleaned.lower():
+        first = "{}, {}, India".format(cleaned, city_context)
+    else:
+        first = cleaned if "india" in cleaned.lower() else "{}, India".format(cleaned)
+    queries = [first]
+
+    # Common alternate name used in OpenStreetMap for the Mathura landmark.
+    if "janmabhoomi" in cleaned.lower():
+        alternate = re.sub(
+            r"janmabhoomi", "Janmasthan Temple", cleaned, flags=re.IGNORECASE
         )
-        response.raise_for_status()
-        results = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        raise RouteLookupError("The place search service is temporarily unavailable.") from exc
+        if city_context and city_context.lower() not in alternate.lower():
+            alternate = "{}, {}".format(alternate, city_context)
+        queries.append("{}, India".format(alternate))
+    return list(dict.fromkeys(queries))
 
-    if not results:
-        raise RouteLookupError(
-            f'Could not find "{place}" in India. Try a more specific address or landmark.'
+
+async def _geocode(
+    client: httpx.AsyncClient, place: str, city_context: str | None = None
+) -> tuple[float, float]:
+    queries = _place_queries(place, city_context)
+    for index, query in enumerate(queries):
+        if index:
+            # Nominatim's public service policy asks clients to stay at or below
+            # one request per second.
+            await asyncio.sleep(1.1)
+        try:
+            response = await client.get(
+                NOMINATIM_URL,
+                params={
+                    "q": query,
+                    "format": "jsonv2",
+                    "limit": 3,
+                    "countrycodes": "in",
+                },
+            )
+            response.raise_for_status()
+            results = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise RouteLookupError(
+                "The place search service is temporarily unavailable. Please try again shortly."
+            ) from exc
+
+        if results:
+            try:
+                return float(results[0]["lon"]), float(results[0]["lat"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise RouteLookupError(
+                    "The place search returned an invalid location."
+                ) from exc
+
+    raise RouteLookupError(
+        'Could not find "{}" in India. Try a nearby landmark or a full address.'.format(
+            _clean_place(place)
         )
-
-    try:
-        return float(results[0]["lon"]), float(results[0]["lat"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise RouteLookupError("The place search returned an invalid location.") from exc
+    )
 
 
-async def get_route(origin: str, destination: str) -> dict:
+async def get_route(
+    origin: str, destination: str, city_context: str | None = None
+) -> dict:
     """Return driving distance and estimated duration between two Indian places."""
     async with httpx.AsyncClient(
         headers=HEADERS,
         timeout=TIMEOUT,
         follow_redirects=True,
     ) as client:
-        start = await _geocode(client, origin)
-        end = await _geocode(client, destination)
-        coordinates = f"{start[0]},{start[1]};{end[0]},{end[1]}"
+        start = await _geocode(client, origin, city_context)
+        end = await _geocode(client, destination, city_context)
+        coordinates = "{},{};{},{}".format(start[0], start[1], end[0], end[1])
 
         try:
             response = await client.get(
-                f"{OSRM_URL}/{coordinates}",
+                "{}/{}".format(OSRM_URL, coordinates),
                 params={"overview": "false", "steps": "false"},
             )
             response.raise_for_status()
