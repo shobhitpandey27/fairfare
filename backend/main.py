@@ -25,6 +25,14 @@ class RouteRequest(BaseModel):
     city_code: str | None = Field(default=None, description="Optional city registry code, e.g. mathura")
 
 
+class FareCheckRequest(BaseModel):
+    city_code: str = Field(min_length=2, max_length=80)
+    origin: str = Field(min_length=3, max_length=200)
+    destination: str = Field(min_length=3, max_length=200)
+    vehicle_type: str = Field(pattern=r"^(auto_rickshaw|e_rickshaw|taxi)$")
+    quoted_fare: float = Field(gt=0, le=100000)
+
+
 @app.get("/")
 def read_root():
     """Serve the responsive FairFare web interface."""
@@ -82,6 +90,62 @@ async def read_route(request: RouteRequest) -> dict:
             "Route and distance are supplied by OpenStreetMap-based services. "
             "The displayed travel duration is a routing estimate, not live traffic."
         ),
+    }
+
+
+@app.post("/fare-check")
+def check_fare(request: FareCheckRequest) -> dict:
+    """Compare a driver's quote only against a documented route-specific reference."""
+    city = get_city(request.city_code)
+    if city is None:
+        raise HTTPException(status_code=404, detail="No fare reference is available for this city yet.")
+
+    routes = city.get("fare_rules", {}).get("reported_fixed_routes", [])
+    origin = " ".join(request.origin.lower().split())
+    destination = " ".join(request.destination.lower().split())
+    match = None
+    for item in routes:
+        route_origin = " ".join(item["origin"].lower().split())
+        route_destination = " ".join(item["destination"].lower().split())
+        vehicle_types = item.get("vehicle_types_reported", [])
+        direct = route_origin in origin and route_destination in destination
+        reverse = route_destination in origin and route_origin in destination
+        if (direct or reverse) and request.vehicle_type in vehicle_types:
+            match = item
+            break
+
+    if match is None:
+        return {
+            "available": False,
+            "quoted_fare_inr": request.quoted_fare,
+            "message": "FairFare does not yet have a route-specific fare reference for this vehicle and journey. We will not guess a fair price.",
+            "next_step": "Ask for the local fare chart or compare with another local quote.",
+        }
+
+    reference = float(match["amount_inr"])
+    difference = round(request.quoted_fare - reference, 2)
+    percentage = round((difference / reference) * 100, 1)
+    if difference > 0:
+        comparison = "above"
+        verdict = "The driver's quote is above the reported route fare."
+    elif difference < 0:
+        comparison = "below"
+        verdict = "The driver's quote is below the reported route fare."
+    else:
+        comparison = "same"
+        verdict = "The driver's quote matches the reported route fare."
+
+    return {
+        "available": True,
+        "quoted_fare_inr": request.quoted_fare,
+        "reference_fare_inr": reference,
+        "difference_inr": difference,
+        "difference_percent": percentage,
+        "comparison": comparison,
+        "verdict": verdict,
+        "reference_status": match.get("status", "reported"),
+        "source_url": match.get("source_url"),
+        "warning": "This is a fare reported by local news, not a primary government-verified tariff. Confirm the current local fare chart before relying on it.",
     }
 
 
