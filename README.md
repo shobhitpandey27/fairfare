@@ -4,37 +4,45 @@
 
 FairFare India is an educational project exploring how passengers can estimate a reasonable auto-rickshaw or taxi fare before accepting a quoted price.
 
-## Initial scope
+## Nationwide vision
 
-The first version will be a small, transparent prototype:
-- Accept pickup and destination locations.
-- Retrieve a route and distance where routing data is available.
-- Estimate a fare only when the relevant local fare rules and assumptions are documented.
-- Show the calculation clearly so users can understand the estimate.
-- Clearly label unavailable, approximate, or simulated information.
+FairFare is designed for **India-wide coverage**. It uses a city registry so that each city can have its own verified fare rules, vehicle categories, sources, and verification dates. We will not apply one city's rates to another city.
 
-This project is not a ride-booking service and does not guarantee the fare a driver will charge.
+The first pilot city in the registry is Mathura, Uttar Pradesh. This is a development starting point, not a limit on the project's intended coverage. More cities can be added through data entries without redesigning the API.
 
-## Development approach
+## Current backend features
 
-The project will be built in stages, beginning with a simple Python backend. Mapping, routing, local fare data, and machine-learning experiments will be added only after their data sources and limitations are understood.
+- FastAPI application with health endpoint.
+- India-wide city registry structure.
+- `GET /cities` lists cities currently entered in the registry.
+- `GET /cities/{city_code}/fare-status` reports whether that city's fare rules have been verified.
+- Fare estimates remain disabled for a city until its local fare rules are verified and documented.
 
-## Planned roadmap
+## Data and accuracy principles
 
-1. Create a basic FastAPI backend and health endpoint.
-2. Choose one pilot city and one vehicle type.
-3. Research and document reliable local fare rules.
-4. Add route-distance lookup using an appropriate mapping/routing source.
-5. Implement a transparent fare-estimation calculation.
-6. Add a simple interface and tests.
-7. Explore data-driven improvements only if sufficient trustworthy data is available.
+- Never use a single fare rate for all Indian cities.
+- Never invent city fare rates or present unverified rates as official.
+- Record the source and last verification date for every city's fare rules.
+- Do not present simulated traffic as live traffic.
+- Clearly distinguish official fare rules, estimates, user-reported quotes, and unavailable data.
+- This project is not a ride-booking service and does not guarantee the fare a driver will charge.
+
+## Roadmap
+
+1. Build the nationwide city registry and API foundation.
+2. Research and verify Mathura auto-rickshaw and taxi fare rules.
+3. Add routing and distance lookup.
+4. Implement transparent estimates only for cities with verified rules.
+5. Expand the registry city by city across India.
+6. Add a simple user interface and automated tests.
+7. Explore machine-learning features only after collecting enough reliable, consented data.
 
 ## Run locally
 
 ```bash
 python -m venv .venv
 # Windows:
-.venv\Scripts\activate
+.venv\\Scripts\\activate
 # macOS/Linux:
 source .venv/bin/activate
 
@@ -42,15 +50,11 @@ pip install -r requirements.txt
 uvicorn backend.main:app --reload
 ```
 
-Open http://127.0.0.1:8000 or http://127.0.0.1:8000/health.
-
-## Accuracy and data principles
-
-- Do not present simulated traffic as live traffic.
-- Do not invent city fare rates.
-- Display the city, vehicle type, source, and assumptions behind each estimate.
-- If verified fare information is unavailable, explain that rather than presenting a made-up price.
+Open http://127.0.0.1:8000, then visit:
+- http://127.0.0.1:8000/health
+- http://127.0.0.1:8000/cities
+- http://127.0.0.1:8000/docs
 
 ## Current status
 
-Starter backend scaffold. No city-specific fare data or live traffic integration has been added yet.
+Nationwide-ready backend foundation. Mathura is the first pilot registry entry. No city fare rules have been marked verified, so fare estimates are not yet enabled.
