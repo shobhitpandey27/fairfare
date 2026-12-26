@@ -72,10 +72,15 @@
     form.addEventListener("submit",async event=>{
       event.preventDefault();errorBox.style.display="none";errorBox.textContent="";result.style.display="none";btn.disabled=true;btn.textContent="Finding route…";
       errorBox.style.display="block";errorBox.style.color="#684d16";errorBox.textContent="Searching for both locations and calculating the road route. This may take a little time…";
-      const payload={origin:form.origin.value.trim(),destination:form.destination.value.trim()};
-      if(form.city_code.value.trim())payload.city_code=form.city_code.value.trim();
+      const originInput=document.getElementById("origin"),destinationInput=document.getElementById("destination"),cityInput=document.getElementById("city");
+      const payload={origin:originInput.value.trim(),destination:destinationInput.value.trim()};
+      if(payload.origin.length<3||payload.destination.length<3){
+        errorBox.style.color="#a32929";errorBox.textContent="Please enter both pickup and destination locations (at least 3 characters each).";errorBox.style.display="block";btn.disabled=false;btn.textContent="Find route and distance";return;
+      }
+      if(cityInput.value.trim())payload.city_code=cityInput.value.trim();
+      const controller=new AbortController(),timeoutId=setTimeout(()=>controller.abort(),90000);
       try{
-        const response=await fetch("/route",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        const response=await fetch("/route",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
         const data=await response.json();
         if(!response.ok)throw new Error(data.detail||"Could not calculate this route. Please check the locations and try again.");
         document.getElementById("distance").textContent=data.distance_km+" km";
@@ -85,14 +90,17 @@
         document.getElementById("provider").textContent="Route data: "+data.route_provider+". Duration is an estimate, not live traffic.";
         lastRoute=data;document.getElementById("fareMessage").textContent="Traffic information is not live yet. Journey time is a route estimate.";document.getElementById("fareOutput").style.display="none";
         errorBox.style.display="none";errorBox.style.color="#a32929";result.style.display="block";
-      }catch(err){errorBox.style.color="#a32929";errorBox.textContent=err.message||"Something went wrong while searching. Please try again.";errorBox.style.display="block";}
-      finally{btn.disabled=false;btn.textContent="Find route and distance";}
+      }catch(err){
+        errorBox.style.color="#a32929";
+        errorBox.textContent=err.name==="AbortError"?"The location search is taking too long. Please try again with the city name included in both locations.":(err.message||"Could not connect to FairFare. Please refresh and try again.");
+        errorBox.style.display="block";
+      }finally{clearTimeout(timeoutId);btn.disabled=false;btn.textContent="Find route and distance";}
     });
     document.getElementById("checkFareBtn").addEventListener("click",async()=>{
       const output=document.getElementById("fareOutput"),amount=Number(document.getElementById("quotedFare").value);
       if(!lastRoute){output.textContent="Find a route first.";output.style.display="block";return;}
       if(!Number.isFinite(amount)||amount<=0){output.textContent="Enter the fare quoted by the driver.";output.style.display="block";return;}
-      const cityCode=form.city_code.value.trim();
+      const cityCode=document.getElementById("city").value.trim();
       if(!cityCode){output.textContent="Enter a city code to check available local fare references. For the current pilot, use mathura.";output.style.display="block";return;}
       const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";
       try{
