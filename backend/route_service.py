@@ -285,3 +285,42 @@ async def get_route(
 
 def cleaned_lower(value: str) -> str:
     return _clean_place(value).lower()
+
+
+async def suggest_places(query: str) -> list[dict]:
+    """Return lightweight India-only place suggestions for the typing UI."""
+    cleaned = _clean_place(query)
+    if len(cleaned) < 3:
+        return []
+    try:
+        async with httpx.AsyncClient(
+            headers=HEADERS, timeout=httpx.Timeout(8.0, connect=4.0),
+            follow_redirects=True
+        ) as client:
+            response = await client.get(
+                PHOTON_URL,
+                params={"q": cleaned, "limit": 8, "lang": "en", "bbox": INDIA_BBOX},
+            )
+            response.raise_for_status()
+            features = response.json().get("features", [])
+    except (httpx.HTTPError, ValueError):
+        return []
+
+    suggestions = []
+    seen = set()
+    for feature in features:
+        props = feature.get("properties") or {}
+        country = str(props.get("country", "")).lower()
+        if country and country not in {"india", "भारत"}:
+            continue
+        parts = []
+        for key in ("name", "street", "district", "city", "state", "postcode"):
+            value = props.get(key)
+            if value and str(value) not in parts:
+                parts.append(str(value))
+        label = ", ".join(parts)
+        if not label or label.lower() in seen:
+            continue
+        seen.add(label.lower())
+        suggestions.append({"label": label})
+    return suggestions
