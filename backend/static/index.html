@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>FairFare India — Know your route. Check your fare.</title>
+  <style>
+    :root{color-scheme:light;--navy:#102a43;--blue:#1769aa;--ink:#172b4d;--muted:#62748a;--line:#dce5ee;--bg:#f3f7fb;--card:#fff;--green:#137c55}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    header{background:linear-gradient(120deg,#102a43,#1769aa);color:#fff;padding:24px max(22px,calc((100% - 1100px)/2))}
+    .brand{font-weight:800;font-size:1.1rem;letter-spacing:.02em}.tag{opacity:.85;font-size:.9rem;margin-top:3px}
+    main{max-width:1100px;margin:34px auto;padding:0 20px}.intro{margin-bottom:22px}.intro h1{font-size:clamp(1.8rem,4vw,2.7rem);line-height:1.12;margin:0 0 10px}.intro p{color:var(--muted);max-width:680px;margin:0}
+    .layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:20px;align-items:start}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 8px 28px #102a430d}
+    h2{font-size:1.2rem;margin:0 0 5px}.sub{color:var(--muted);font-size:.92rem;margin:0 0 20px}
+    label{display:block;font-weight:650;font-size:.9rem;margin:15px 0 7px}input{width:100%;padding:13px 14px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;color:var(--ink);background:#fff}input:focus{outline:3px solid #1769aa22;border-color:var(--blue)}
+    button{width:100%;margin-top:20px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:700 1rem inherit;padding:14px;cursor:pointer}button:hover{background:#10588f}button:disabled{opacity:.6;cursor:wait}
+    .hint{font-size:.82rem;color:var(--muted);margin:10px 0 0}.notice{background:#fff8e8;border:1px solid #f0d9a4;border-radius:12px;padding:14px;color:#684d16;font-size:.9rem;margin-top:18px}
+    .result{display:none;margin-top:20px;border-top:1px solid var(--line);padding-top:18px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.metric{background:#f1f6fb;border-radius:12px;padding:14px}.metric strong{display:block;font-size:1.45rem;color:var(--navy)}.metric span{font-size:.82rem;color:var(--muted)}
+    .route-line{border-left:2px solid #b9cddd;margin:12px 0 12px 7px;padding:0 0 0 18px}.route-line div{margin:8px 0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--blue);margin-left:-23px;margin-right:12px}
+    .side-list{padding-left:18px;color:var(--muted);font-size:.92rem}.side-list li{margin:10px 0}.pill{display:inline-block;background:#e8f5ef;color:var(--green);font-weight:700;font-size:.76rem;padding:4px 9px;border-radius:999px;margin-bottom:12px}
+    .error{display:none;margin-top:14px;color:#a32929;background:#fff0f0;padding:12px;border-radius:10px;font-size:.9rem}
+    footer{max-width:1100px;margin:24px auto 40px;padding:0 20px;color:var(--muted);font-size:.84rem}a{color:var(--blue)}
+    @media(max-width:760px){main{margin:24px auto}.layout{grid-template-columns:1fr}.card{padding:20px}.side{order:2}}
+  </style>
+</head>
+<body>
+  <header><div class="brand">FairFare India</div><div class="tag">Know the route. Know the traffic. Know the fair fare.</div></header>
+  <main>
+    <section class="intro"><h1>Know your route before you travel.</h1><p>Enter your starting point and destination to check the road distance and estimated journey time. Fare guidance will appear only when reliable local fare rules have been verified.</p></section>
+    <div class="layout">
+      <section class="card">
+        <h2>Plan your journey</h2><p class="sub">Search places across India. Add a city or landmark to make results more precise.</p>
+        <form id="routeForm">
+          <label for="origin">Pickup location</label><input id="origin" name="origin" placeholder="e.g. Mathura Junction Railway Station" minlength="3" maxlength="200" required>
+          <label for="destination">Destination</label><input id="destination" name="destination" placeholder="e.g. Shri Krishna Janmabhoomi, Mathura" minlength="3" maxlength="200" required>
+          <label for="city">City code (optional)</label><input id="city" name="city_code" placeholder="e.g. mathura" maxlength="80">
+          <p class="hint">Tip: include the city name with both places if the landmark may exist in more than one city.</p>
+          <button id="submitBtn" type="submit">Find route and distance</button>
+        </form>
+        <div id="error" class="error" role="alert"></div>
+        <div id="result" class="result" aria-live="polite">
+          <span class="pill">Route found</span><h2>Your route overview</h2>
+          <div class="metrics"><div class="metric"><strong id="distance">—</strong><span>Road distance</span></div><div class="metric"><strong id="duration">—</strong><span>Estimated time</span></div></div>
+          <div class="route-line"><div><span class="dot"></span><b>From:</b> <span id="fromText"></span></div><div><span class="dot"></span><b>To:</b> <span id="toText"></span></div></div>
+          <p class="hint" id="provider"></p>
+          <div class="notice" id="fareMessage"></div>
+        </div>
+      </section>
+      <aside class="card side">
+        <h2>FairFare's promise</h2><p class="sub">Useful information, without made-up prices.</p>
+        <ul class="side-list"><li><b>Route distance:</b> calculated from OpenStreetMap road data.</li><li><b>Journey time:</b> routing estimate, not a live traffic prediction.</li><li><b>Fare information:</b> city- and vehicle-specific; shown only after verification.</li><li><b>India-wide goal:</b> local rules are researched separately for each city.</li></ul>
+        <div class="notice">No live traffic feed or automatic fare quote is available yet. If local rates are not verified, FairFare will say so.</div>
+      </aside>
+    </div>
+  </main>
+  <footer>FairFare India is an educational project. Route results depend on public mapping services and may be incomplete. <a href="/docs">API documentation</a> · <a href="/health">Service status</a></footer>
+  <script>
+    const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();errorBox.style.display="none";result.style.display="none";btn.disabled=true;btn.textContent="Finding route…";
+      const payload={origin:form.origin.value.trim(),destination:form.destination.value.trim()};
+      if(form.city_code.value.trim())payload.city_code=form.city_code.value.trim();
+      try{
+        const response=await fetch("/route",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.detail||"Could not calculate this route. Please check the locations and try again.");
+        document.getElementById("distance").textContent=data.distance_km+" km";
+        document.getElementById("duration").textContent=data.estimated_duration_minutes+" min";
+        document.getElementById("fromText").textContent=data.origin;
+        document.getElementById("toText").textContent=data.destination;
+        document.getElementById("provider").textContent="Route data: "+data.route_provider+". Duration is an estimate, not live traffic.";
+        document.getElementById("fareMessage").textContent=data.fare_message;
+        result.style.display="block";
+      }catch(err){errorBox.textContent=err.message;errorBox.style.display="block";}
+      finally{btn.disabled=false;btn.textContent="Find route and distance";}
+    });
+  </script>
+</body>
+</html>
