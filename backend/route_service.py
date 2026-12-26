@@ -29,15 +29,34 @@ def _clean_place(place: str) -> str:
 
 def _queries(place: str, city_context: str | None) -> list[str]:
     cleaned = _clean_place(place)
+    # Repair common joined words before asking the public geocoders. This is
+    # deliberately conservative: only well-known place-name compounds change.
+    aliases = {
+        "redfort": "red fort",
+        "indiagate": "india gate",
+        "tajmahal": "taj mahal",
+        "qutubminar": "qutub minar",
+        "goldentemple": "golden temple",
+        "charminar": "char minar",
+        "victoriamemorial": "victoria memorial",
+    }
+    corrected = cleaned
+    for wrong, right in aliases.items():
+        corrected = re.sub(r"\\b" + wrong + r"\\b", right, corrected, flags=re.I)
+    candidates = [cleaned]
+    if corrected.lower() != cleaned.lower():
+        candidates.append(corrected)
+
     values = []
-    if city_context and city_context.lower() not in cleaned.lower():
-        values.append("{}, {}".format(cleaned, city_context))
-    values.append(cleaned if "india" in cleaned.lower() else "{}, India".format(cleaned))
-    if "janmabhoomi" in cleaned.lower():
-        alt = re.sub(r"janmabhoomi", "Janmasthan Temple", cleaned, flags=re.I)
-        if city_context and city_context.lower() not in alt.lower():
-            alt = "{}, {}".format(alt, city_context)
-        values.append("{}, India".format(alt))
+    for candidate in candidates:
+        if city_context and city_context.lower() not in candidate.lower():
+            values.append("{}, {}".format(candidate, city_context))
+        values.append(candidate if "india" in candidate.lower() else "{}, India".format(candidate))
+        if "janmabhoomi" in candidate.lower():
+            alt = re.sub(r"janmabhoomi", "Janmasthan Temple", candidate, flags=re.I)
+            if city_context and city_context.lower() not in alt.lower():
+                alt = "{}, {}".format(alt, city_context)
+            values.append("{}, India".format(alt))
     return list(dict.fromkeys(values))
 
 
