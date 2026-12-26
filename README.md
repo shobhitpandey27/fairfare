@@ -12,7 +12,8 @@ Mathura, Uttar Pradesh is the first research pilot, not the project's geographic
 
 ## Current backend features
 
-- FastAPI application with a health endpoint.
+- FastAPI application with a health endpoint and a responsive browser-based homepage.
+- The homepage lets users enter pickup and destination places and view route distance and estimated duration.
 - `POST /route` geocodes two Indian places and returns driving distance and estimated duration using OpenStreetMap-based services.
 - Route duration is clearly labelled as a routing estimate, not live traffic. Route lookup does not invent or calculate fares.
 - India-wide city registry structure.
@@ -51,7 +52,7 @@ Sources:
 3. Research separate auto-rickshaw, e-rickshaw, and taxi rules.
 4. Add transparent fare calculations only for verified city/vehicle combinations.
 5. Expand the registry city by city across India.
-6. Add a simple user interface and automated tests.
+6. Add automated tests and improve the user interface.
 7. Explore machine-learning features only after collecting enough reliable, consented data.
 
 ## Run locally
@@ -67,7 +68,7 @@ pip install -r requirements.txt
 uvicorn backend.main:app --reload
 ```
 
-Open http://127.0.0.1:8000, then visit:
+Open http://127.0.0.1:8000 to use the FairFare web interface, then visit:
 - http://127.0.0.1:8000/health
 - http://127.0.0.1:8000/cities
 - http://127.0.0.1:8000/cities/mathura/fare-status
@@ -76,4 +77,4 @@ Open http://127.0.0.1:8000, then visit:
 
 ## Current status
 
-Nationwide-ready backend foundation with an India-focused place-to-place route lookup and initial Mathura fare research. Route distance is available through OpenStreetMap-based services; live traffic and automated fare estimates are not enabled.
+Nationwide-ready backend foundation with a responsive route-search homepage, India-focused place-to-place route lookup, and initial Mathura fare research. Route distance is available through OpenStreetMap-based services; live traffic and automated fare estimates are not enabled.
