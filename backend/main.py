@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend.city_registry import get_city, list_cities
@@ -10,8 +13,10 @@ app = FastAPI(
         "A nationwide-ready prototype for transparent local travel route and fare information. "
         "Route distances use OpenStreetMap routing; fare estimates require verified city rules."
     ),
-    version="0.4.0",
+    version="0.5.0",
 )
+
+FRONTEND_FILE = Path(__file__).resolve().parent / "static" / "index.html"
 
 
 class RouteRequest(BaseModel):
@@ -21,13 +26,9 @@ class RouteRequest(BaseModel):
 
 
 @app.get("/")
-def read_root() -> dict[str, str]:
-    return {
-        "project": "FairFare India",
-        "message": "Know the route. Know the traffic. Know the fair fare.",
-        "coverage": "India - city-by-city verified data",
-        "status": "route lookup prototype",
-    }
+def read_root():
+    """Serve the responsive FairFare web interface."""
+    return FileResponse(FRONTEND_FILE, media_type="text/html")
 
 
 @app.get("/health")
