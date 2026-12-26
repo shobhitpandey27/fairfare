@@ -42,7 +42,7 @@ def _queries(place: str, city_context: str | None) -> list[str]:
     }
     corrected = cleaned
     for wrong, right in aliases.items():
-        corrected = re.sub(r"\\b" + wrong + r"\\b", right, corrected, flags=re.I)
+        corrected = re.sub(r"\b" + wrong + r"\b", right, corrected, flags=re.I)
     candidates = [cleaned]
     if corrected.lower() != cleaned.lower():
         candidates.append(corrected)
