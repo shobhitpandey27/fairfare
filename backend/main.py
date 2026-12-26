@@ -55,7 +55,8 @@ async def read_route(request: RouteRequest) -> dict:
             raise HTTPException(status_code=404, detail="City is not in the registry yet.")
 
     try:
-        route = await get_route(request.origin, request.destination)
+        city_context = "{}, {}".format(city["city"], city["state"]) if request.city_code else None
+        route = await get_route(request.origin, request.destination, city_context)
     except RouteLookupError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
