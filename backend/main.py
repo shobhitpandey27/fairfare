@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -55,7 +55,7 @@ def read_cities() -> dict:
 
 
 @app.get("/suggest")
-async def read_place_suggestions(q: str = Field(min_length=3, max_length=160)) -> dict:
+async def read_place_suggestions(q: str = Query(min_length=3, max_length=160)) -> dict:
     """Suggest matching Indian places while the visitor types."""
     return {"suggestions": await suggest_places(q)}
 
