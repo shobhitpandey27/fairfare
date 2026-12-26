@@ -7,11 +7,65 @@
       "city": "Mathura",
       "state": "Uttar Pradesh",
       "status": "pilot",
-      "fare_rules_status": "not_verified",
-      "supported_vehicle_types": ["auto_rickshaw", "taxi"],
-      "fare_source": null,
-      "last_verified": null,
-      "notes": "Pilot city selected. Do not calculate fares until authoritative local rates are researched and documented."
+      "fare_rules_status": "partially_documented",
+      "supported_vehicle_types": ["auto_rickshaw", "e_rickshaw", "taxi"],
+      "estimate_available": false,
+      "last_researched": "2026-12-26",
+      "fare_rules": {
+        "statewide_e_rickshaw_contract_carriage_maximum": {
+          "amount_inr_per_km_or_part": 8.3,
+          "vehicle_type": "e_rickshaw",
+          "scope": "Uttar Pradesh",
+          "rule_type": "maximum_fare_rate",
+          "status": "official_state_notification",
+          "notification_date": "2024-11-28",
+          "source_url": "https://upidadv.up.gov.in/upload/PublicationRequest/158093/SachivalyaLKO291124Notification638684828353936739.pdf",
+          "limitations": "Applies to e-rickshaws operating as contract carriages. Do not treat as a general auto-rickshaw or taxi rate, or as proof of a route-specific fare."
+        },
+        "reported_fixed_routes": [
+          {
+            "origin": "Mathura Junction Railway Station",
+            "destination": "Shri Krishna Janmabhoomi",
+            "amount_inr": 20,
+            "vehicle_types_reported": ["auto_rickshaw", "e_rickshaw"],
+            "effective_date_reported": "2026-01-01",
+            "status": "reported_by_reputable_local_news_pending_primary_document",
+            "source_url": "https://navbharattimes.indiatimes.com/state/uttar-pradesh/mathura/auto-rickshaws-and-e-rickshaws-fares-and-routes-fixed-in-mathura-and-vrindavan-here-is-rate-list/articleshow/125831011.cms",
+            "corroborating_context_url": "https://www.amarujala.com/amp/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05",
+            "notes": "News report says the route fare plan was introduced from 1 January 2026. A primary official route-fare order or legible official fare-chart copy is still needed before enabling automated estimates."
+          }
+        ],
+        "taxi": {
+          "status": "no_verified_local_tariff_found",
+          "notes": "Do not calculate taxi fares until a current authoritative Mathura tariff is sourced."
+        },
+        "auto_rickshaw_general_meter_rate": {
+          "status": "no_verified_general_tariff_found",
+          "notes": "Do not apply the e-rickshaw state notification to conventional auto-rickshaws."
+        }
+      },
+      "fare_sources": [
+        {
+          "publisher": "Uttar Pradesh Government, Transport Section-4",
+          "document": "Notification 20/2024/1389/XXX-4-2024",
+          "date": "2024-11-28",
+          "url": "https://upidadv.up.gov.in/upload/PublicationRequest/158093/SachivalyaLKO291124Notification638684828353936739.pdf",
+          "supports": "Maximum fare rate of INR 8.30 per kilometre or part for e-rickshaws operating as contract carriages in Uttar Pradesh."
+        },
+        {
+          "publisher": "Navbharat Times",
+          "date": "2025-12-08",
+          "url": "https://navbharattimes.indiatimes.com/state/uttar-pradesh/mathura/auto-rickshaws-and-e-rickshaws-fares-and-routes-fixed-in-mathura-and-vrindavan-here-is-rate-list/articleshow/125831011.cms",
+          "supports": "Reports the Mathura Junction to Shri Krishna Janmabhoomi route fare as INR 20 and says the route plan was to take effect 1 January 2026."
+        },
+        {
+          "publisher": "Amar Ujala",
+          "date": "2026-02-05",
+          "url": "https://www.amarujala.com/amp/uttar-pradesh/mathura/banners-displaying-new-routes-and-fare-lists-for-e-rickshaws-and-auto-rickshaws-have-been-put-up-mathura-news-c-369-1-mt11002-142121-2026-02-05",
+          "supports": "Reports that municipal and traffic police teams installed route-chart and fare-list banners for e-rickshaws and auto-rickshaws in Mathura."
+        }
+      ],
+      "notes": "Mathura is the first pilot city, not the project's geographic limit. Some fare information has been found, but not enough primary local evidence exists to enable automated fare estimates. Keep estimates disabled until verified."
     }
   ]
 }
