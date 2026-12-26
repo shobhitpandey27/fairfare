@@ -61,8 +61,10 @@ async def read_route(request: RouteRequest) -> dict:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return {
-        "origin": request.origin,
-        "destination": request.destination,
+        "origin": route["matched_origin"],
+        "destination": route["matched_destination"],
+        "original_origin": request.origin,
+        "original_destination": request.destination,
         **route,
         "traffic_status": "not_available",
         "fare_estimate": None,
