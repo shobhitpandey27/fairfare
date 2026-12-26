@@ -7,6 +7,7 @@ hosted/self-managed provider.
 """
 
 import asyncio
+import difflib
 import re
 
 import httpx
@@ -27,47 +28,87 @@ def _clean_place(place: str) -> str:
     return re.sub(r"^[\s\-–—•]+", "", place).strip()
 
 
+# A conservative vocabulary of common Indian location words and landmarks.
+# Unknown proper nouns are left untouched; Photon still gets the original text.
+_LOCATION_WORDS = {
+    "airport", "bus", "central", "chowk", "circle", "colony", "crossing",
+    "darbar", "gate", "ghat", "hospital", "junction", "mandir", "market",
+    "masjid", "mahal", "mandir", "metro", "nagar", "palace", "park",
+    "railway", "road", "school", "station", "street", "temple", "terminal",
+    "university", "vihar", "fort", "minar", "gurudwara", "gurudwara",
+    "agra", "ahmedabad", "amritsar", "ayodhya", "bhopal", "chennai",
+    "delhi", "hyderabad", "jaipur", "kanpur", "kolkata", "lucknow",
+    "mathura", "mumbai", "nagpur", "patna", "pune", "surat", "varanasi",
+    "vrindavan", "indore", "bengaluru", "bangalore", "goa", "noida",
+    "gurgaon", "gurugram", "chandigarh", "jodhpur", "udaipur", "rishikesh",
+    "haridwar", "shimla", "srinagar", "kochi", "thiruvananthapuram",
+}
+_JOINED_ALIASES = {
+    "redfort": "red fort",
+    "indiagate": "india gate",
+    "tajmahal": "taj mahal",
+    "qutubminar": "qutub minar",
+    "goldentemple": "golden temple",
+    "victoriamemorial": "victoria memorial",
+    "krishnajanmabhoomi": "krishna janmabhoomi",
+}
+
+
+def _spell_correct_words(place: str) -> str:
+    corrected = []
+    for token in place.split():
+        # Preserve punctuation around each token while comparing its letters.
+        match = re.fullmatch(r"([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)", token)
+        if not match:
+            corrected.append(token)
+            continue
+        prefix, word, suffix = match.groups()
+        if len(word) < 4 or word.lower() in _LOCATION_WORDS:
+            corrected.append(token)
+            continue
+        choices = difflib.get_close_matches(
+            word.lower(), _LOCATION_WORDS, n=1, cutoff=0.84
+        )
+        corrected.append(
+            prefix + (choices[0] if choices else word) + suffix
+        )
+    return " ".join(corrected)
+
+
 def _queries(place: str, city_context: str | None) -> list[str]:
     cleaned = _clean_place(place)
-    # Repair common joined words before asking the public geocoders. This is
-    # deliberately conservative: only well-known place-name compounds change.
-    aliases = {
-        "redfort": "red fort",
-        "indiagate": "india gate",
-        "tajmahal": "taj mahal",
-        "qutubminar": "qutub minar",
-        "goldentemple": "golden temple",
-        "charminar": "char minar",
-        "victoriamemorial": "victoria memorial",
-    }
-    corrected = cleaned
-    for wrong, right in aliases.items():
-        corrected = re.sub(r"\b" + wrong + r"\b", right, corrected, flags=re.I)
+    compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
     candidates = [cleaned]
-    if corrected.lower() != cleaned.lower():
-        candidates.append(corrected)
+
+    # Fix known joined landmark names and safely correct likely misspellings
+    # of common geographic/POI words while retaining the user's original.
+    if compact in _JOINED_ALIASES:
+        candidates.append(_JOINED_ALIASES[compact])
+    corrected_words = _spell_correct_words(cleaned)
+    if corrected_words.lower() != cleaned.lower():
+        candidates.append(corrected_words)
 
     values = []
     for candidate in candidates:
-        # Try natural variants because geocoders rank comma-separated locality
-        # phrases differently from plain text. This works for arbitrary names,
-        # not only the small alias list above.
         variants = [candidate]
         words = candidate.split()
         if len(words) >= 2:
             variants.append(", ".join(words))
-            variants.append(" ".join(words[1:] + words[:1]))
         for variant in variants:
             if city_context and city_context.lower() not in variant.lower():
                 values.append("{}, {}".format(variant, city_context))
-            values.append(variant if "india" in variant.lower() else "{}, India".format(variant))
+            values.append(
+                variant if "india" in variant.lower()
+                else "{}, India".format(variant)
+            )
         if "janmabhoomi" in candidate.lower():
-            alt = re.sub(r"janmabhoomi", "Janmasthan Temple", candidate, flags=re.I)
+            alt = re.sub(
+                r"janmabhoomi", "Janmasthan Temple", candidate, flags=re.I
+            )
             if city_context and city_context.lower() not in alt.lower():
                 alt = "{}, {}".format(alt, city_context)
             values.append("{}, India".format(alt))
     return list(dict.fromkeys(values))
-
 
 async def _nominatim(
     client: httpx.AsyncClient, query: str
