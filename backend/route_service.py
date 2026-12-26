@@ -49,9 +49,18 @@ def _queries(place: str, city_context: str | None) -> list[str]:
 
     values = []
     for candidate in candidates:
-        if city_context and city_context.lower() not in candidate.lower():
-            values.append("{}, {}".format(candidate, city_context))
-        values.append(candidate if "india" in candidate.lower() else "{}, India".format(candidate))
+        # Try natural variants because geocoders rank comma-separated locality
+        # phrases differently from plain text. This works for arbitrary names,
+        # not only the small alias list above.
+        variants = [candidate]
+        words = candidate.split()
+        if len(words) >= 2:
+            variants.append(", ".join(words))
+            variants.append(" ".join(words[1:] + words[:1]))
+        for variant in variants:
+            if city_context and city_context.lower() not in variant.lower():
+                values.append("{}, {}".format(variant, city_context))
+            values.append(variant if "india" in variant.lower() else "{}, India".format(variant))
         if "janmabhoomi" in candidate.lower():
             alt = re.sub(r"janmabhoomi", "Janmasthan Temple", candidate, flags=re.I)
             if city_context and city_context.lower() not in alt.lower():
@@ -146,7 +155,9 @@ async def _geocode(
         if match:
             return match
 
-    # Photon fallback: typo-tolerant OSM search, limited to India's bounding box.
+    # Photon fallback: its fuzzy matching can recover misspelled names that
+    # Nominatim does not recognise. Try the original, corrected, reordered and
+    # locality-separated variants, all constrained to India's bounding box.
     for query in queries:
         match = await _photon(client, query)
         if match:
