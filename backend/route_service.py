@@ -160,6 +160,51 @@ def _queries(place: str, city_context: str | None) -> list[str]:
             values.append("{}, India".format(alt))
     return list(dict.fromkeys(values))
 
+async def _tomtom_search(
+    client: httpx.AsyncClient, query: str, limit: int = 5, typeahead: bool = False
+) -> list[dict]:
+    """India-restricted fuzzy search using the configured TomTom API key."""
+    key = os.getenv("TOMTOM_API_KEY", "").strip()
+    if not key or not query.strip():
+        return []
+    try:
+        response = await client.get(
+            "https://api.tomtom.com/search/2/search/{}.json".format(query.strip()),
+            params={
+                "key": key,
+                "countrySet": "IN",
+                "limit": limit,
+                "language": "en-IN",
+                "typeahead": str(typeahead).lower(),
+                "minFuzzyLevel": 1,
+                "maxFuzzyLevel": 4,
+                "idxSet": "POI,PAD,Str,Xstr,Geo,Addr",
+            },
+        )
+        response.raise_for_status()
+        return response.json().get("results", [])
+    except (httpx.HTTPError, ValueError):
+        return []
+
+
+def _tomtom_result_location(item: dict, fallback: str = ""):
+    position = item.get("position") or {}
+    address = item.get("address") or {}
+    try:
+        lat, lon = float(position["lat"]), float(position["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    label = (
+        (item.get("poi") or {}).get("name")
+        or address.get("freeformAddress")
+        or fallback
+    )
+    detail = address.get("freeformAddress")
+    if detail and detail.lower() not in str(label).lower():
+        label = "{}, {}".format(label, detail)
+    return lon, lat, str(label)
+
+
 async def _nominatim(
     client: httpx.AsyncClient, query: str
 ) -> tuple[float, float, str] | None:
@@ -237,6 +282,17 @@ async def _geocode(
         raise RouteLookupError("Enter a more complete place name.")
 
     queries = _queries(cleaned, city_context)
+
+    # TomTom fuzzy search is the primary typo-tolerant provider when configured.
+    tomtom_queries = [cleaned]
+    if city_context and city_context.lower() not in cleaned.lower():
+        tomtom_queries.insert(0, "{}, {}".format(cleaned, city_context))
+    for query in tomtom_queries:
+        for item in await _tomtom_search(client, query, limit=5):
+            match = _tomtom_result_location(item, query)
+            if match:
+                return match
+
     # Nominatim primary: sequential requests, with a delay between queries to
     # respect its public-service rate limit.
     for index, query in enumerate(queries):
@@ -370,11 +426,30 @@ async def suggest_places(query: str) -> list[dict]:
         return []
     compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
     search_query = _PHRASE_ALIASES.get(compact, _spell_correct_words(cleaned))
+    suggestions = []
     try:
         async with httpx.AsyncClient(
             headers=HEADERS, timeout=httpx.Timeout(8.0, connect=4.0),
             follow_redirects=True
         ) as client:
+            # TomTom fuzzy suggestions correct typos across its indexed Indian
+            # places; Photon remains a free fallback if TomTom is unavailable.
+            tomtom_results = await _tomtom_search(
+                client, search_query, limit=8, typeahead=True
+            )
+            seen = set()
+            for item in tomtom_results:
+                match = _tomtom_result_location(item, search_query)
+                if not match:
+                    continue
+                label = match[2]
+                if label.lower() in seen:
+                    continue
+                seen.add(label.lower())
+                suggestions.append({"label": label, "source": "TomTom"})
+            if suggestions:
+                return suggestions
+
             response = await client.get(
                 PHOTON_URL,
                 params={"q": search_query, "limit": 8, "lang": "en", "bbox": INDIA_BBOX},
@@ -384,7 +459,6 @@ async def suggest_places(query: str) -> list[dict]:
     except (httpx.HTTPError, ValueError):
         return []
 
-    suggestions = []
     seen = set()
     for feature in features:
         props = feature.get("properties") or {}
