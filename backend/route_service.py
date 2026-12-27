@@ -73,6 +73,16 @@ _LOCATION_WORDS = {
     "warangal", "itanagar", "kohima", "aizawl", "gangtok", "agartala",
     "shillong", "dispur", "raipur", "rourkela", "sambalpur", "tirupati",
 }
+_PHRASE_ALIASES = {
+    # Common speech/transliteration typos for the Mathura pilgrimage landmark.
+    "shikrishnjanambhoomi": "Shri Krishna Janmabhoomi",
+    "shrikrishnjanambhoomi": "Shri Krishna Janmabhoomi",
+    "shrikrishnajanambhoomi": "Shri Krishna Janmabhoomi",
+    "shrikrishnajanmabhoomi": "Shri Krishna Janmabhoomi",
+    "shrikrishnajanmasthan": "Shri Krishna Janmasthan Temple",
+    "krishnjanambhoomi": "Krishna Janmabhoomi",
+    "krishnajanambhoomi": "Krishna Janmabhoomi",
+}
 _JOINED_ALIASES = {
     "redfort": "red fort",
     "indiagate": "india gate",
@@ -115,6 +125,10 @@ def _queries(place: str, city_context: str | None) -> list[str]:
     cleaned = _clean_place(place)
     compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
     candidates = [cleaned]
+    # Correct common multi-word landmark misspellings as a phrase before
+    # token-level correction (e.g. "shi krishn janambhoomi").
+    if compact in _PHRASE_ALIASES:
+        candidates.append(_PHRASE_ALIASES[compact])
 
     # Fix known joined landmark names and safely correct likely misspellings
     # of common geographic/POI words while retaining the user's original.
@@ -354,6 +368,8 @@ async def suggest_places(query: str) -> list[dict]:
     cleaned = _clean_place(query)
     if len(cleaned) < 3:
         return []
+    compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
+    search_query = _PHRASE_ALIASES.get(compact, _spell_correct_words(cleaned))
     try:
         async with httpx.AsyncClient(
             headers=HEADERS, timeout=httpx.Timeout(8.0, connect=4.0),
@@ -361,7 +377,7 @@ async def suggest_places(query: str) -> list[dict]:
         ) as client:
             response = await client.get(
                 PHOTON_URL,
-                params={"q": cleaned, "limit": 8, "lang": "en", "bbox": INDIA_BBOX},
+                params={"q": search_query, "limit": 8, "lang": "en", "bbox": INDIA_BBOX},
             )
             response.raise_for_status()
             features = response.json().get("features", [])
