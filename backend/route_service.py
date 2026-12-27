@@ -375,6 +375,12 @@ async def get_route(
                             "destination_corrected": end[2].lower() != cleaned_lower(destination),
                             "origin_coordinates": {"latitude": start[1], "longitude": start[0]},
                             "destination_coordinates": {"latitude": end[1], "longitude": end[0]},
+                            "route_geometry": [
+                                [float(point["longitude"]), float(point["latitude"])]
+                                for leg in (traffic_routes[0].get("legs") or [])
+                                for point in (leg.get("points") or [])
+                                if point.get("longitude") is not None and point.get("latitude") is not None
+                            ],
                         }
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
                 # Keep route search available if the live-traffic provider is unavailable.
@@ -384,7 +390,7 @@ async def get_route(
         try:
             response = await client.get(
                 "{}/{}".format(OSRM_URL, coordinates),
-                params={"overview": "false", "steps": "false"},
+                params={"overview": "full", "geometries": "geojson", "steps": "false"},
             )
             response.raise_for_status()
             payload = response.json()
@@ -412,6 +418,7 @@ async def get_route(
         "destination_corrected": end[2].lower() != cleaned_lower(destination),
         "origin_coordinates": {"latitude": start[1], "longitude": start[0]},
         "destination_coordinates": {"latitude": end[1], "longitude": end[0]},
+        "route_geometry": best.get("geometry", {}).get("coordinates", []),
     }
 
 
