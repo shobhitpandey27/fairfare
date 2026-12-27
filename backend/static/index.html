@@ -149,9 +149,8 @@
       const output=document.getElementById("fareOutput"),amount=Number(document.getElementById("quotedFare").value);
       if(!lastRoute){output.textContent="Find a route first.";output.style.display="block";return;}
       if(!Number.isFinite(amount)||amount<=0){output.textContent="Enter the fare quoted by the driver.";output.style.display="block";return;}
-      const cityCode=document.getElementById("city").value.trim();
-      if(!cityCode){output.textContent="Enter a city code to check available local fare references. For the current pilot, use mathura.";output.style.display="block";return;}
-      const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";
+      const cityCode=document.getElementById("city").value.trim()||"mathura";
+      const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";output.textContent="Checking the Mathura fare reference…";output.style.display="block";
       try{
         const response=await fetch("/fare-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city_code:cityCode,origin:lastRoute.origin,destination:lastRoute.destination,vehicle_type:document.getElementById("vehicleType").value,quoted_fare:amount})});
         const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not check this fare.");
