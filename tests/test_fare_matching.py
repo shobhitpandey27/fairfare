@@ -24,6 +24,12 @@ class FareEndpointMatchingTests(unittest.TestCase):
             "Shri Krishna Janmabhoomi",
         ))
 
+    def test_provider_suffix_does_not_break_landmark_match(self):
+        self.assertTrue(_place_matches(
+            "Shri Krishna Janmabhoomi Temple, Mathura, Uttar Pradesh, India",
+            "Shri Krishna Janmabhoomi",
+        ))
+
     def test_city_name_alone_is_not_enough_to_match_station(self):
         self.assertFalse(_place_matches(
             "Mathura, Uttar Pradesh, India",
