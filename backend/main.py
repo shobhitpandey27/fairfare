@@ -127,16 +127,24 @@ def _place_matches(geocoder_label: str, reference_name: str) -> bool:
             return True
 
         # A one-word city name is too ambiguous to identify a route endpoint.
-        if len(query_tokens) < 2:
+        if min(len(query_tokens), len(reference_tokens)) < 2:
             continue
 
-        available = list(reference_tokens)
+        # Match the shorter name against the longer one. This accepts harmless
+        # provider suffixes such as "Temple" or "Railway Station" without
+        # allowing a city-only match to identify a specific landmark.
+        shorter, longer = (
+            (query_tokens, reference_tokens)
+            if len(query_tokens) <= len(reference_tokens)
+            else (reference_tokens, query_tokens)
+        )
+        available = list(longer)
         all_tokens_match = True
-        for token in query_tokens:
+        for token in shorter:
             best_index = -1
             best_score = 0.0
-            for index, reference_token in enumerate(available):
-                score = difflib.SequenceMatcher(None, token, reference_token).ratio()
+            for index, candidate_token in enumerate(available):
+                score = difflib.SequenceMatcher(None, token, candidate_token).ratio()
                 if score > best_score:
                     best_score, best_index = score, index
             if best_index < 0 or best_score < 0.72:
