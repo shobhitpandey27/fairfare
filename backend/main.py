@@ -1,3 +1,6 @@
+import difflib
+import re
+import unicodedata
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
@@ -99,6 +102,52 @@ async def read_route(request: RouteRequest) -> dict:
     }
 
 
+def _normalise_place_tokens(value: str) -> list[str]:
+    """Normalize a place label into comparable Unicode-safe word tokens."""
+    value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii")
+    return re.findall(r"[a-z0-9]+", value.lower())
+
+
+def _place_matches(geocoder_label: str, reference_name: str) -> bool:
+    """Match a known route endpoint against a geocoder's long address label."""
+    reference_tokens = _normalise_place_tokens(reference_name)
+    if not reference_tokens:
+        return False
+
+    # Geocoders return comma-separated address components. Compare each
+    # component separately so city/state text cannot hide the actual landmark.
+    candidates = [part.strip() for part in geocoder_label.split(",") if part.strip()]
+    candidates.append(geocoder_label.strip())
+
+    for candidate in candidates:
+        query_tokens = _normalise_place_tokens(candidate)
+        if not query_tokens:
+            continue
+        if " ".join(query_tokens) == " ".join(reference_tokens):
+            return True
+
+        # A one-word city name is too ambiguous to identify a route endpoint.
+        if len(query_tokens) < 2:
+            continue
+
+        available = list(reference_tokens)
+        all_tokens_match = True
+        for token in query_tokens:
+            best_index = -1
+            best_score = 0.0
+            for index, reference_token in enumerate(available):
+                score = difflib.SequenceMatcher(None, token, reference_token).ratio()
+                if score > best_score:
+                    best_score, best_index = score, index
+            if best_index < 0 or best_score < 0.72:
+                all_tokens_match = False
+                break
+            available.pop(best_index)
+        if all_tokens_match:
+            return True
+    return False
+
+
 @app.post("/fare-check")
 def check_fare(request: FareCheckRequest) -> dict:
     """Compare a driver's quote only against a documented route-specific reference."""
@@ -107,15 +156,19 @@ def check_fare(request: FareCheckRequest) -> dict:
         raise HTTPException(status_code=404, detail="No fare reference is available for this city yet.")
 
     routes = city.get("fare_rules", {}).get("reported_fixed_routes", [])
-    origin = " ".join(request.origin.lower().split())
-    destination = " ".join(request.destination.lower().split())
     match = None
     for item in routes:
-        route_origin = " ".join(item["origin"].lower().split())
-        route_destination = " ".join(item["destination"].lower().split())
+        route_origin = item["origin"]
+        route_destination = item["destination"]
         vehicle_types = item.get("vehicle_types_reported", [])
-        direct = route_origin in origin and route_destination in destination
-        reverse = route_destination in origin and route_origin in destination
+        direct = (
+            _place_matches(request.origin, route_origin)
+            and _place_matches(request.destination, route_destination)
+        )
+        reverse = (
+            _place_matches(request.origin, route_destination)
+            and _place_matches(request.destination, route_origin)
+        )
         if (direct or reverse) and request.vehicle_type in vehicle_types:
             match = item
             break
