@@ -74,6 +74,44 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script>
 
+    let routeMap=null,routeLayer=null,startMarker=null,endMarker=null;
+    function renderRouteMap(data){
+      const mapElement=document.getElementById("routeMap");
+      const start=data.origin_coordinates,end=data.destination_coordinates;
+      if(!mapElement||!start||!end){
+        if(mapElement)mapElement.textContent="Map coordinates are unavailable for this route.";
+        return;
+      }
+      if(typeof L==="undefined"){
+        mapElement.textContent="The map library could not load. Please refresh to try again.";
+        return;
+      }
+      if(!routeMap){
+        routeMap=L.map(mapElement,{scrollWheelZoom:true});
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+          maxZoom:19,
+          attribution:"&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors"
+        }).addTo(routeMap);
+      }
+      if(routeLayer)routeMap.removeLayer(routeLayer);
+      if(startMarker)routeMap.removeLayer(startMarker);
+      if(endMarker)routeMap.removeLayer(endMarker);
+      const startPoint=[Number(start.latitude),Number(start.longitude)];
+      const endPoint=[Number(end.latitude),Number(end.longitude)];
+      if(!startPoint.every(Number.isFinite)||!endPoint.every(Number.isFinite)){
+        mapElement.textContent="The map coordinates returned by the location service are invalid.";
+        return;
+      }
+      startMarker=L.marker(startPoint).addTo(routeMap).bindPopup("<b>Pickup</b><br>"+document.getElementById("fromText").textContent);
+      endMarker=L.marker(endPoint).addTo(routeMap).bindPopup("<b>Destination</b><br>"+document.getElementById("toText").textContent);
+      const geometry=Array.isArray(data.route_geometry)?data.route_geometry:[];
+      const roadPoints=geometry.map(point=>[Number(point[1]),Number(point[0])]).filter(point=>point.every(Number.isFinite));
+      const linePoints=roadPoints.length>1?roadPoints:[startPoint,endPoint];
+      routeLayer=L.polyline(linePoints,{color:"#1769aa",weight:5,opacity:.88}).addTo(routeMap);
+      routeMap.fitBounds(routeLayer.getBounds().extend(startPoint).extend(endPoint),{padding:[28,28]});
+      requestAnimationFrame(()=>routeMap.invalidateSize());
+    }
+
     function enablePlaceSuggestions(inputId, listId){
       const input=document.getElementById(inputId),list=document.getElementById(listId);
       let timer=null,controller=null;
@@ -143,8 +181,9 @@
         }else{
           trafficInfo.textContent="Live traffic is not configured or temporarily unavailable. This journey time is a route estimate only.";
         }
-        lastRoute=data;renderRouteMap(data);document.getElementById("fareMessage").textContent="Fare guidance is shown only when a reliable local fare reference is available.";document.getElementById("fareOutput").style.display="none";
+        lastRoute=data;document.getElementById("fareMessage").textContent="Fare guidance is shown only when a reliable local fare reference is available.";document.getElementById("fareOutput").style.display="none";
         errorBox.style.display="none";errorBox.style.color="#a32929";result.style.display="block";
+        requestAnimationFrame(()=>renderRouteMap(data));
       }catch(err){
         errorBox.style.color="#a32929";
         errorBox.textContent=err.name==="AbortError"?"The location search is taking too long. Please try again with the city name included in both locations.":(err.message||"Could not connect to FairFare. Please refresh and try again.");
