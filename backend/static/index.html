@@ -197,10 +197,10 @@
       const cityCode=document.getElementById("city").value.trim()||"mathura";
       const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";output.textContent="Checking the Mathura fare reference…";output.style.display="block";
       try{
-        const response=await fetch("/fare-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city_code:cityCode,origin:lastRoute.origin,destination:lastRoute.destination,vehicle_type:document.getElementById("vehicleType").value,quoted_fare:amount})});
+        const response=await fetch("/fare-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city_code:cityCode,origin:lastRoute.original_origin||lastRoute.origin,destination:lastRoute.original_destination||lastRoute.destination,vehicle_type:document.getElementById("vehicleType").value,quoted_fare:amount})});
         const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not check this fare.");
         output.replaceChildren();
-        const title=document.createElement("strong");title.textContent=data.available?data.verdict:"No verified route reference yet";output.appendChild(title);
+        const title=document.createElement("strong");title.textContent=data.available?data.verdict:"No matching reported route reference";output.appendChild(title);
         const detail=document.createElement("p");detail.textContent=data.available?("Reported reference: ₹"+data.reference_fare_inr+" · Your quote: ₹"+data.quoted_fare_inr+" · Difference: "+(data.difference_inr>=0?"+":"")+"₹"+data.difference_inr+" ("+data.difference_percent+"%)"):data.message;output.appendChild(detail);
         if(data.warning){const warning=document.createElement("p");warning.textContent=data.warning;output.appendChild(warning);}
         if(data.source_url){const link=document.createElement("a");link.href=data.source_url;link.target="_blank";link.rel="noopener";link.textContent="View fare reference source";output.appendChild(link);}
