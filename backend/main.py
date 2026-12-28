@@ -76,6 +76,11 @@ async def read_place_suggestions(q: str = Query(min_length=3, max_length=160)) -
     )
     if correction.lower() == q.strip().lower():
         correction = None
+    if correction is None:
+        correction = next(
+            (item.get("correction") for item in suggestions if item.get("correction")),
+            None,
+        )
     return {"query": q, "correction": correction, "suggestions": suggestions}
 
 
