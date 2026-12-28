@@ -139,7 +139,7 @@ async def list_city_locations(city: str) -> dict:
             value = str(tags.get(key) or "").strip()
             if value and value.casefold() not in {part.casefold() for part in address_parts}:
                 address_parts.append(value)
-        label = " — ".join(address_parts)
+        city_name = _city_name(selected.get("address") or {}, city)\n        state_name = str((selected.get("address") or {}).get("state") or "")\n        for suffix in (city_name, state_name):\n            if suffix and suffix.casefold() not in {part.casefold() for part in address_parts}:\n                address_parts.append(suffix)\n        label = ", ".join(address_parts)
         identity = re.sub(r"[^a-z0-9]", "", label.casefold())
         if identity in seen:
             continue
