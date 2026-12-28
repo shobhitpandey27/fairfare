@@ -457,6 +457,49 @@ def _likely_typo_correction(query: str, candidate_name: str) -> str | None:
     return candidate_name
 
 
+async def _nominatim_suggestions(
+    client: httpx.AsyncClient, query: str, limit: int = 8
+) -> list[dict]:
+    """Return India-only autocomplete results from Nominatim."""
+    try:
+        response = await client.get(
+            NOMINATIM_URL,
+            params={
+                "q": query,
+                "format": "jsonv2",
+                "limit": limit,
+                "countrycodes": "in",
+                "addressdetails": 1,
+            },
+        )
+        response.raise_for_status()
+        results = response.json()
+    except (httpx.HTTPError, ValueError):
+        return []
+
+    suggestions = []
+    for item in results if isinstance(results, list) else []:
+        try:
+            lat, lon = float(item["lat"]), float(item["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        address = item.get("address") or {}
+        country = str(address.get("country_code") or "").lower()
+        if country and country != "in":
+            continue
+        label = str(item.get("display_name") or "").strip()
+        if not label:
+            continue
+        suggestions.append({
+            "label": label,
+            "source": "Nominatim",
+            "correction": None,
+            "latitude": lat,
+            "longitude": lon,
+        })
+    return suggestions
+
+
 async def suggest_places(query: str) -> list[dict]:
     """Return India-only place suggestions with provider-driven typo hints."""
     cleaned = _clean_place(query)
@@ -553,6 +596,27 @@ async def suggest_places(query: str) -> list[dict]:
                         "source": "Photon",
                         "correction": correction,
                     })
+                if suggestions:
+                    break
+
+        # Nominatim is the final autocomplete fallback. The route endpoint
+        # already uses it; autocomplete must use it too so valid places do not
+        # disappear merely because TomTom/Photon return no results.
+        if not suggestions:
+            for search_query in search_queries:
+                nominatim_results = await _nominatim_suggestions(
+                    client, search_query, limit=8
+                )
+                for item in nominatim_results:
+                    label = item["label"]
+                    if label.lower() in seen:
+                        continue
+                    seen.add(label.lower())
+                    place_name = label.split(",")[0].strip()
+                    if correction is None:
+                        correction = _likely_typo_correction(cleaned, place_name)
+                    item["correction"] = correction
+                    suggestions.append(item)
                 if suggestions:
                     break
 
