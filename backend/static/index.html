@@ -122,13 +122,22 @@
         const query=input.value.trim();
         if(query.length<3){close();return;}
         list.replaceChildren();
-        const status=document.createElement("div");status.className="suggestion-status";status.textContent="Finding places in India…";list.appendChild(status);list.classList.add("open");
+        const status=document.createElement("div");status.className="suggestion-status";status.textContent="Checking spelling and finding matching places in India…";list.appendChild(status);list.classList.add("open");
         timer=setTimeout(async()=>{
           controller=new AbortController();
           try{
             const response=await fetch("/suggest?q="+encodeURIComponent(query),{signal:controller.signal});
             if(!response.ok)throw new Error("Suggestions unavailable");
             const data=await response.json();list.replaceChildren();
+            if(data.correction){
+              const heading=document.createElement("div");heading.className="suggestion-status";
+              heading.textContent="Did you mean “"+data.correction+"”? Select the matching place below:";
+              list.appendChild(heading);
+            }else{
+              const heading=document.createElement("div");heading.className="suggestion-status";
+              heading.textContent="Suggested places — select the correct pickup/drop location:";
+              list.appendChild(heading);
+            }
             if(!data.suggestions||!data.suggestions.length){
               const empty=document.createElement("div");empty.className="suggestion-status";empty.textContent="No suggestions found. You can still enter the full place name.";list.appendChild(empty);
             }else{
