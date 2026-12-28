@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from backend import main
-from backend.city_locations import _city_name, _in_india
+from backend.city_locations import _city_name, _in_india, _is_city_feature
 
 
 class CityLocationHelperTests(unittest.TestCase):
@@ -15,6 +15,15 @@ class CityLocationHelperTests(unittest.TestCase):
 
     def test_city_name_uses_town_when_city_is_missing(self):
         self.assertEqual(_city_name({"town": "Mathura"}, "Fallback"), "Mathura")
+
+    def test_city_search_accepts_photon_type_field(self):
+        self.assertTrue(_is_city_feature({"type": "city"}))
+
+    def test_city_search_accepts_suburb_classification(self):
+        self.assertTrue(_is_city_feature({"osm_value": "suburb"}))
+
+    def test_city_search_rejects_non_settlement_features(self):
+        self.assertFalse(_is_city_feature({"osm_value": "restaurant", "type": "house"}))
 
 
 class CityFirstEndpointTests(unittest.IsolatedAsyncioTestCase):

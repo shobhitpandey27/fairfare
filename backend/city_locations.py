@@ -31,53 +31,98 @@ def _city_name(address: dict, fallback: str) -> str:
     return fallback.split(",")[0].strip()
 
 
+def _is_city_feature(props: dict) -> bool:
+    """Accept Photon city/town classifications across its type fields."""
+    accepted = {"city", "town", "village", "municipality", "hamlet", "suburb"}
+    return any(str(props.get(key) or "").casefold() in accepted for key in ("osm_value", "type", "addresstype"))
+
+
 async def search_cities(query: str) -> list[dict]:
-    """Use Photon fuzzy search for city names without querying Nominatim per keystroke."""
+    """Find Indian cities using Photon first, then Nominatim as a fallback."""
     query = query.strip()
     if len(query) < 2:
         return []
     timeout = httpx.Timeout(12.0, connect=5.0)
+    features = []
     async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
         try:
             response = await client.get("https://photon.komoot.io/api/", params={
-                "q": query, "limit": 20, "lang": "en",
+                "q": query, "limit": 30, "lang": "en",
                 "bbox": "68.1,6.5,97.4,35.7",
             })
             response.raise_for_status()
-            features = response.json().get("features", [])
+            payload = response.json()
+            features = payload.get("features", []) if isinstance(payload, dict) else []
         except (httpx.HTTPError, ValueError, TypeError):
-            return []
-    output, seen = [], set()
-    for feature in features if isinstance(features, list) else []:
-        props = feature.get("properties") or {}
-        country = str(props.get("country") or "").strip().casefold()
-        if country and country not in {"india", "भारत"}:
-            continue
-        place_type = str(props.get("osm_value") or "").casefold()
-        if place_type not in {"city", "town", "village", "municipality", "hamlet"}:
-            continue
-        name = str(props.get("name") or "").strip()
-        if not name:
-            continue
-        state = str(props.get("state") or "")
-        label = ", ".join(part for part in (name, state, "India") if part)
-        key = re.sub(r"[^a-z0-9]", "", label.casefold())
-        if key in seen:
-            continue
-        seen.add(key)
-        coords = (feature.get("geometry") or {}).get("coordinates") or []
-        lon, lat = (coords[0], coords[1]) if len(coords) >= 2 else (None, None)
-        output.append({
-            "name": name, "state": state, "label": label,
-            "display_name": label, "lat": lat, "lon": lon,
-            "osm_type": props.get("osm_type"), "osm_id": props.get("osm_id"),
-        })
-    if output:
-        return output
+            features = []
 
-    # If the user entered a state rather than a city, return cities/towns
-    # contained by that state so they can choose the actual journey city.
-    async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
+        output, seen = [], set()
+        for feature in features if isinstance(features, list) else []:
+            props = feature.get("properties") or {}
+            country = str(props.get("country") or "").strip().casefold()
+            if country and country not in {"india", "भारत"}:
+                continue
+            if not _is_city_feature(props):
+                continue
+            name = str(props.get("name") or "").strip()
+            if not name:
+                continue
+            state = str(props.get("state") or "")
+            label = ", ".join(part for part in (name, state, "India") if part)
+            key = re.sub(r"[^a-z0-9]", "", label.casefold())
+            if key in seen:
+                continue
+            seen.add(key)
+            coords = (feature.get("geometry") or {}).get("coordinates") or []
+            lon, lat = (coords[0], coords[1]) if len(coords) >= 2 else (None, None)
+            output.append({
+                "name": name, "state": state, "label": label,
+                "display_name": label, "lat": lat, "lon": lon,
+                "osm_type": props.get("osm_type"), "osm_id": props.get("osm_id"),
+            })
+        if output:
+            return output
+
+        # Photon can classify planned cities and newer urban settlements under
+        # different OSM tags. Fall back to Nominatim's India-restricted search.
+        try:
+            response = await client.get(NOMINATIM_URL, params={
+                "q": query, "format": "jsonv2", "addressdetails": 1,
+                "countrycodes": "in", "limit": 10,
+            })
+            response.raise_for_status()
+            records = response.json()
+        except (httpx.HTTPError, ValueError, TypeError):
+            records = []
+
+        for item in records if isinstance(records, list) else []:
+            address = item.get("address") or {}
+            try:
+                lat, lon = float(item["lat"]), float(item["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not _in_india(lat, lon):
+                continue
+            addresstype = str(item.get("addresstype") or item.get("type") or "").casefold()
+            if addresstype not in {"city", "town", "municipality", "village", "suburb", "administrative"}:
+                continue
+            name = _city_name(address, str(item.get("name") or item.get("display_name") or query))
+            state = str(address.get("state") or "")
+            label = ", ".join(part for part in (name, state, "India") if part)
+            key = re.sub(r"[^a-z0-9]", "", label.casefold())
+            if key in seen:
+                continue
+            seen.add(key)
+            output.append({
+                "name": name, "state": state, "label": label,
+                "display_name": str(item.get("display_name") or label),
+                "lat": lat, "lon": lon, "osm_type": item.get("osm_type"),
+                "osm_id": item.get("osm_id"),
+            })
+        if output:
+            return output
+
+        # A state name should return its settlements, not a false "no city" error.
         try:
             state_response = await client.get(NOMINATIM_URL, params={
                 "q": query, "format": "jsonv2", "addressdetails": 1,
@@ -85,7 +130,7 @@ async def search_cities(query: str) -> list[dict]:
             })
             state_response.raise_for_status()
             state_records = state_response.json()
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, TypeError):
             return []
         state = next((
             item for item in (state_records if isinstance(state_records, list) else [])
@@ -99,7 +144,7 @@ async def search_cities(query: str) -> list[dict]:
         overpass_query = (
             "[out:json][timeout:25];"
             "area({})->.stateArea;"
-            "nwr[place~\"^(city|town|village|municipality)$\"](area.stateArea);"
+            "nwr[place~" + '"^(city|town|village|municipality)$"' + "](area.stateArea);"
             "out center tags 500;"
         ).format(area_id)
         try:
