@@ -72,7 +72,68 @@ async def search_cities(query: str) -> list[dict]:
             "display_name": label, "lat": lat, "lon": lon,
             "osm_type": props.get("osm_type"), "osm_id": props.get("osm_id"),
         })
-    return output
+    if output:
+        return output
+
+    # If the user entered a state rather than a city, return cities/towns
+    # contained by that state so they can choose the actual journey city.
+    async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
+        try:
+            state_response = await client.get(NOMINATIM_URL, params={
+                "q": query, "format": "jsonv2", "addressdetails": 1,
+                "countrycodes": "in", "featuretype": "state", "limit": 3,
+            })
+            state_response.raise_for_status()
+            state_records = state_response.json()
+        except (httpx.HTTPError, ValueError):
+            return []
+        state = next((
+            item for item in (state_records if isinstance(state_records, list) else [])
+            if item.get("osm_type") == "relation"
+            and str(item.get("osm_id", "")).isdigit()
+            and _in_india(float(item.get("lat", 0)), float(item.get("lon", 0)))
+        ), None)
+        if state is None:
+            return []
+        area_id = 3600000000 + int(state["osm_id"])
+        overpass_query = (
+            "[out:json][timeout:25];"
+            "area({})->.stateArea;"
+            "nwr[place~\"^(city|town|village|municipality)$\"](area.stateArea);"
+            "out center tags 500;"
+        ).format(area_id)
+        try:
+            response = await client.post(OVERPASS_URL, data={"data": overpass_query})
+            response.raise_for_status()
+            elements = response.json().get("elements", [])
+        except (httpx.HTTPError, ValueError, TypeError):
+            return []
+
+    state_name = str((state.get("address") or {}).get("state") or query).strip()
+    state_results, state_seen = [], set()
+    for element in elements:
+        tags = element.get("tags") or {}
+        name = str(tags.get("name") or "").strip()
+        if not name:
+            continue
+        key = re.sub(r"[^a-z0-9]", "", name.casefold())
+        if key in state_seen:
+            continue
+        state_seen.add(key)
+        center = element.get("center") or {}
+        lat = element.get("lat", center.get("lat"))
+        lon = element.get("lon", center.get("lon"))
+        if lat is None or lon is None:
+            continue
+        state_results.append({
+            "name": name, "state": state_name,
+            "label": "{}, {}, India".format(name, state_name),
+            "display_name": "{}, {}, India".format(name, state_name),
+            "lat": lat, "lon": lon,
+            "osm_type": element.get("type"), "osm_id": element.get("id"),
+        })
+    state_results.sort(key=lambda item: item["name"].casefold())
+    return state_results[:200]
 
 
 async def list_city_locations(city: str) -> dict:
