@@ -82,6 +82,8 @@ _PHRASE_ALIASES = {
     "shrikrishnajanmasthan": "Shri Krishna Janmasthan Temple",
     "krishnjanambhoomi": "Krishna Janmabhoomi",
     "krishnajanambhoomi": "Krishna Janmabhoomi",
+    "krishanjanambhumi": "Krishna Janmabhoomi",
+    "krishan janam bhumi": "Shri Krishna Janmabhoomi",
 }
 _JOINED_ALIASES = {
     "redfort": "red fort",
@@ -91,11 +93,6 @@ _JOINED_ALIASES = {
     "goldentemple": "golden temple",
     "victoriamemorial": "victoria memorial",
     "krishnajanmabhoomi": "krishna janmabhoomi",
-    "krishanjanambhumi": "Krishna Janmabhoomi",
-    "krishan janam bhumi": "Shri Krishna Janmabhoomi",
-    "mathra": "Mathura",
-    "mathra junction": "Mathura Junction",
-    "vrindavn": "Vrindavan",
 }
 
 
