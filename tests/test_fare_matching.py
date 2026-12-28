@@ -3,6 +3,21 @@
 import unittest
 
 from backend.main import _place_matches
+from backend.route_service import _PHRASE_ALIASES, _spell_correct_words
+
+
+class PlaceAutocorrectTests(unittest.TestCase):
+    def test_common_city_typo_is_corrected(self):
+        self.assertEqual(_spell_correct_words("Mathra Junction"), "Mathura Junction")
+
+    def test_vrindavan_typo_is_corrected(self):
+        self.assertEqual(_spell_correct_words("Vrindavn"), "Vrindavan")
+
+    def test_common_landmark_phrase_alias_is_available(self):
+        self.assertEqual(
+            _PHRASE_ALIASES["krishan janam bhumi"],
+            "Shri Krishna Janmabhoomi",
+        )
 
 
 class FareEndpointMatchingTests(unittest.TestCase):
