@@ -214,7 +214,7 @@
       if(!lastRoute){output.textContent="Find a route first.";output.style.display="block";return;}
       if(!Number.isFinite(amount)||amount<=0){output.textContent="Enter the fare quoted by the driver.";output.style.display="block";return;}
       const cityCode=document.getElementById("city").value.trim();
-      const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";output.textContent=cityCode?"Checking the available city fare reference…":"No verified fare reference is available for this city yet.";output.style.display="block";
+      const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";output.textContent=cityCode?"Checking the available city fare reference…":"No verified fare reference is available for this city yet.";output.style.display="block";if(!cityCode){button.disabled=false;button.textContent="Check this fare";return;}
       try{
         const response=await fetch("/fare-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city_code:cityCode,origin:lastRoute.original_origin||lastRoute.origin,destination:lastRoute.original_destination||lastRoute.destination,vehicle_type:document.getElementById("vehicleType").value,quoted_fare:amount})});
         const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not check this fare.");
