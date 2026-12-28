@@ -2,11 +2,13 @@
 
 import unittest
 
+
 from backend.main import _place_matches
 from backend.route_service import (
     _PHRASE_ALIASES,
     _likely_typo_correction,
     _spell_correct_words,
+    _nominatim_suggestions,
 )
 
 
@@ -40,6 +42,34 @@ class PlaceAutocorrectTests(unittest.TestCase):
             _likely_typo_correction("Mathura Junction", "Mathura Junction")
         )
 
+
+
+class NominatimAutocompleteFallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_nominatim_results_are_returned_as_india_place_suggestions(self):
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return [{
+                    "lat": "27.4924",
+                    "lon": "77.6737",
+                    "display_name": "Mathura Junction, Mathura, Uttar Pradesh, India",
+                    "address": {"country_code": "in"},
+                }]
+
+        class FakeClient:
+            async def get(self, url, params):
+                self.url = url
+                self.params = params
+                return FakeResponse()
+
+        client = FakeClient()
+        results = await _nominatim_suggestions(client, "Mathura Junction")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["source"], "Nominatim")
+        self.assertIn("Mathura Junction", results[0]["label"])
+        self.assertEqual(client.params["countrycodes"], "in")
 
 class FareEndpointMatchingTests(unittest.TestCase):
     def test_geocoder_address_matches_station_reference(self):
