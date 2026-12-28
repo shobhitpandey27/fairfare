@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend.city_registry import get_city, list_cities
+from backend.city_locations import search_cities, list_city_locations
 from backend.route_service import (
     RouteLookupError,
     _PHRASE_ALIASES,
@@ -61,6 +62,19 @@ def read_cities() -> dict:
         "coverage_model": "nationwide_city_registry",
         "cities": list_cities(),
     }
+
+
+@app.get("/city-search")
+async def read_city_search(q: str = Query(min_length=2, max_length=100)) -> dict:
+    """Find selectable cities and towns in India."""
+    cities = await search_cities(q)
+    return {"query": q, "cities": cities}
+
+
+@app.get("/city-locations")
+async def read_city_locations(city: str = Query(min_length=2, max_length=160)) -> dict:
+    """List mapped places within a selected Indian city."""
+    return await list_city_locations(city)
 
 
 @app.get("/suggest")

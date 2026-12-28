@@ -15,8 +15,9 @@
     .layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:20px;align-items:start}
     .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 8px 28px #102a430d}
     h2{font-size:1.2rem;margin:0 0 5px}.sub{color:var(--muted);font-size:.92rem;margin:0 0 20px}
-    label{display:block;font-weight:650;font-size:.9rem;margin:15px 0 7px}input{width:100%;padding:13px 14px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;color:var(--ink);background:#fff}input:focus{outline:3px solid #1769aa22;border-color:var(--blue)}
+    label{display:block;font-weight:650;font-size:.9rem;margin:15px 0 7px}input,select{width:100%;padding:13px 14px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;color:var(--ink);background:#fff}input:focus,select:focus{outline:3px solid #1769aa22;border-color:var(--blue)}
     button{width:100%;margin-top:20px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:700 1rem inherit;padding:14px;cursor:pointer}button:hover{background:#10588f}button:disabled{opacity:.6;cursor:wait}
+    select{border:1px solid #c8d5e2;border-radius:10px;font:inherit;color:var(--ink);background:#fff}select:disabled{background:#f3f6f9;color:#7b8794;cursor:not-allowed}
     .suggest-wrap{position:relative}.suggestions{display:none;position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:260px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px #102a4320}.suggestions.open{display:block}.suggestion-item{display:block;width:100%;margin:0;padding:11px 13px;text-align:left;border-radius:0;background:#fff;color:var(--ink);font:inherit;font-size:.9rem;border-bottom:1px solid #edf1f5}.suggestion-item:hover{background:#eef5fb;color:var(--navy)}.suggestion-status{padding:10px 13px;color:var(--muted);font-size:.82rem}.hint{font-size:.82rem;color:var(--muted);margin:10px 0 0}.fare-check{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}.fare-check select,.fare-check input{width:100%;padding:12px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;background:#fff}.fare-output{display:none;margin-top:14px;padding:14px;border-radius:12px;background:#eef5fb}.notice{background:#fff8e8;border:1px solid #f0d9a4;border-radius:12px;padding:14px;color:#684d16;font-size:.9rem;margin-top:18px}
     .result{display:none;margin-top:20px;border-top:1px solid var(--line);padding-top:18px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.metric{background:#f1f6fb;border-radius:12px;padding:14px}.metric strong{display:block;font-size:1.45rem;color:var(--navy)}.metric span{font-size:.82rem;color:var(--muted)}
     #routeMap{height:380px;width:100%;border-radius:14px;border:1px solid var(--line);margin:18px 0;z-index:1}.map-heading{margin:18px 0 8px;font-size:1rem}
@@ -33,13 +34,16 @@
     <section class="intro"><h1>Know your route before you travel.</h1><p>Enter your starting point and destination to check the road distance and estimated journey time. Fare guidance will appear only when reliable local fare rules have been verified.</p></section>
     <div class="layout">
       <section class="card">
-        <h2>Plan your journey</h2><p class="sub">Search places across India. Add a city or landmark to make results more precise.</p>
+        <h2>Plan your journey</h2><p class="sub">Choose your city first, then select pickup and drop locations from its list.</p>
         <form id="routeForm">
-          <label for="origin">Pickup location</label><div class="suggest-wrap"><input id="origin" name="origin" autocomplete="off" placeholder="Start typing a place in India…" minlength="3" maxlength="200" required aria-autocomplete="list" aria-controls="originSuggestions"><div id="originSuggestions" class="suggestions" role="listbox"></div></div>
-          <label for="destination">Destination</label><div class="suggest-wrap"><input id="destination" name="destination" autocomplete="off" placeholder="Start typing your destination…" minlength="3" maxlength="200" required aria-autocomplete="list" aria-controls="destinationSuggestions"><div id="destinationSuggestions" class="suggestions" role="listbox"></div></div>
-          <p class="hint">Spelling help: type at least 3 characters, then choose the correct suggestion for either location.</p>
-          <label for="city">City code (optional)</label><input id="city" name="city_code" placeholder="e.g. mathura" maxlength="80">
-          <p class="hint">Tip: include the city name with both places if the landmark may exist in more than one city.</p>
+          <label for="citySearch">1. Select your city</label>
+          <div class="suggest-wrap"><input id="citySearch" autocomplete="off" placeholder="Enter a city, e.g. Mathura or Indore" minlength="2" maxlength="100" required aria-autocomplete="list" aria-controls="citySuggestions"><div id="citySuggestions" class="suggestions" role="listbox"></div></div>
+          <p class="hint" id="cityStatus">Choose a city suggestion to load its available mapped locations.</p>
+          <label for="origin">2. Choose pickup location</label>
+          <select id="origin" name="origin" required disabled><option value="">Select a city first</option></select>
+          <label for="destination">3. Choose drop location</label>
+          <select id="destination" name="destination" required disabled><option value="">Select a city first</option></select>
+          <input id="city" name="city_code" type="hidden" value="">
           <button id="submitBtn" type="submit">Find route and distance</button>
         </form>
         <div id="error" class="error" role="alert"></div>
@@ -113,54 +117,60 @@
       requestAnimationFrame(()=>routeMap.invalidateSize());
     }
 
-    function enablePlaceSuggestions(inputId, listId){
-      const input=document.getElementById(inputId),list=document.getElementById(listId);
-      let timer=null,controller=null;
-      function close(){list.classList.remove("open");list.replaceChildren();}
-      input.addEventListener("input",()=>{
-        clearTimeout(timer);
-        if(controller)controller.abort();
-        const query=input.value.trim();
-        if(query.length<3){close();return;}
-        list.replaceChildren();
-        const status=document.createElement("div");status.className="suggestion-status";status.textContent="Checking spelling and finding matching places in India…";list.appendChild(status);list.classList.add("open");
-        timer=setTimeout(async()=>{
-          controller=new AbortController();
-          try{
-            const response=await fetch("/suggest?q="+encodeURIComponent(query),{signal:controller.signal});
-            if(!response.ok)throw new Error("Suggestions unavailable");
-            const data=await response.json();list.replaceChildren();
-            if(data.correction){
-              const heading=document.createElement("div");heading.className="suggestion-status";
-              heading.textContent="Did you mean “"+data.correction+"”? Select the matching place below:";
-              list.appendChild(heading);
-            }else{
-              const heading=document.createElement("div");heading.className="suggestion-status";
-              heading.textContent="Suggested places — select the correct pickup/drop location:";
-              list.appendChild(heading);
-            }
-            if(!data.suggestions||!data.suggestions.length){
-              const empty=document.createElement("div");empty.className="suggestion-status";empty.textContent="No suggestions found. You can still enter the full place name.";list.appendChild(empty);
-            }else{
-              data.suggestions.forEach(item=>{
-                const option=document.createElement("button");option.type="button";option.className="suggestion-item";option.setAttribute("role","option");option.textContent=item.label;
-                option.addEventListener("click",()=>{input.value=item.label;close();input.focus();});
-                list.appendChild(option);
-              });
-            }
-            list.classList.add("open");
-          }catch(err){
-            if(err.name==="AbortError")return;
-            list.replaceChildren();const note=document.createElement("div");note.className="suggestion-status";note.textContent="Suggestions are temporarily unavailable. You can still type the location.";list.appendChild(note);list.classList.add("open");
-          }
-        },450);
-      });
-      input.addEventListener("keydown",event=>{if(event.key==="Escape")close();});
-      document.addEventListener("click",event=>{if(!list.contains(event.target)&&event.target!==input)close();});
+    const cityInput=document.getElementById("citySearch");
+    const citySuggestions=document.getElementById("citySuggestions");
+    const cityStatus=document.getElementById("cityStatus");
+    const pickupSelect=document.getElementById("origin");
+    const dropSelect=document.getElementById("destination");
+    let cityTimer=null,cityController=null,selectedCity=null,cityRegistry=[];
+    fetch("/cities").then(r=>r.ok?r.json():null).then(data=>{cityRegistry=data?.cities||[];}).catch(()=>{});
+    function closeCitySuggestions(){citySuggestions.classList.remove("open");citySuggestions.replaceChildren();}
+    function setSelectLoading(select,message){select.replaceChildren();const option=document.createElement("option");option.value="";option.textContent=message;select.appendChild(option);select.disabled=true;}
+    function populateLocations(locations){
+      for(const select of [pickupSelect,dropSelect]){
+        select.replaceChildren();
+        const first=document.createElement("option");first.value="";first.textContent="Choose a location";select.appendChild(first);
+        locations.forEach(item=>{const option=document.createElement("option");option.value=item.label;option.textContent=item.label+(item.category?" · "+item.category:"");select.appendChild(option);});
+        select.disabled=locations.length===0;
+      }
     }
-    enablePlaceSuggestions("origin","originSuggestions");
-    enablePlaceSuggestions("destination","destinationSuggestions");
-
+    cityInput.addEventListener("input",()=>{
+      clearTimeout(cityTimer);if(cityController)cityController.abort();
+      selectedCity=null;document.getElementById("city").value="";
+      setSelectLoading(pickupSelect,"Select a city first");setSelectLoading(dropSelect,"Select a city first");
+      cityStatus.textContent="Search for your city, then select the matching result.";
+      const query=cityInput.value.trim();if(query.length<2){closeCitySuggestions();return;}
+      citySuggestions.replaceChildren();const status=document.createElement("div");status.className="suggestion-status";status.textContent="Finding cities in India…";citySuggestions.appendChild(status);citySuggestions.classList.add("open");
+      cityTimer=setTimeout(async()=>{
+        cityController=new AbortController();
+        try{
+          const response=await fetch("/city-search?q="+encodeURIComponent(query),{signal:cityController.signal});
+          if(!response.ok)throw new Error("City search is unavailable");
+          const data=await response.json();citySuggestions.replaceChildren();
+          if(!data.cities?.length){const empty=document.createElement("div");empty.className="suggestion-status";empty.textContent="No matching Indian city found. Try another spelling.";citySuggestions.appendChild(empty);}
+          else data.cities.forEach(city=>{
+            const option=document.createElement("button");option.type="button";option.className="suggestion-item";option.textContent=city.label;
+            option.addEventListener("click",()=>selectCity(city));citySuggestions.appendChild(option);
+          });
+          citySuggestions.classList.add("open");
+        }catch(error){if(error.name==="AbortError")return;citySuggestions.replaceChildren();const note=document.createElement("div");note.className="suggestion-status";note.textContent="City search is temporarily unavailable. Please try again.";citySuggestions.appendChild(note);citySuggestions.classList.add("open");}
+      },350);
+    });
+    async function selectCity(city){
+      selectedCity=city;cityInput.value=city.label;closeCitySuggestions();
+      const registered=cityRegistry.find(item=>(item.city||"").toLowerCase()===city.name.toLowerCase()||(item.city_code||"").toLowerCase()===city.name.toLowerCase());
+      document.getElementById("city").value=registered?.city_code||"";
+      setSelectLoading(pickupSelect,"Loading locations…");setSelectLoading(dropSelect,"Loading locations…");
+      cityStatus.textContent="Loading mapped places in "+city.label+"…";
+      try{
+        const response=await fetch("/city-locations?city="+encodeURIComponent(city.label));
+        const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not load this city's locations.");
+        if(!data.locations?.length)throw new Error(data.error||"No mapped locations were returned for this city.");
+        populateLocations(data.locations);
+        cityStatus.textContent=data.count+" mapped locations loaded for "+city.label+". "+(data.coverage_note||"");
+      }catch(error){setSelectLoading(pickupSelect,"Locations unavailable");setSelectLoading(dropSelect,"Locations unavailable");cityStatus.textContent=error.message;}
+    }
+    document.addEventListener("click",event=>{if(!citySuggestions.contains(event.target)&&event.target!==cityInput)closeCitySuggestions();});
     let lastRoute=null;
     const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
     form.addEventListener("submit",async event=>{
@@ -171,7 +181,7 @@
       if(payload.origin.length<3||payload.destination.length<3){
         errorBox.style.color="#a32929";errorBox.textContent="Please enter both pickup and destination locations (at least 3 characters each).";errorBox.style.display="block";btn.disabled=false;btn.textContent="Find route and distance";return;
       }
-      if(cityInput.value.trim())payload.city_code=cityInput.value.trim();
+      if(document.getElementById("city").value)payload.city_code=document.getElementById("city").value;
       const controller=new AbortController(),timeoutId=setTimeout(()=>controller.abort(),90000);
       try{
         const response=await fetch("/route",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
@@ -204,8 +214,8 @@
       const output=document.getElementById("fareOutput"),amount=Number(document.getElementById("quotedFare").value);
       if(!lastRoute){output.textContent="Find a route first.";output.style.display="block";return;}
       if(!Number.isFinite(amount)||amount<=0){output.textContent="Enter the fare quoted by the driver.";output.style.display="block";return;}
-      const cityCode=document.getElementById("city").value.trim()||"mathura";
-      const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";output.textContent="Checking the Mathura fare reference…";output.style.display="block";
+      const cityCode=document.getElementById("city").value.trim();
+      const button=document.getElementById("checkFareBtn");button.disabled=true;button.textContent="Checking…";output.textContent=cityCode?"Checking the available city fare reference…":"No verified fare reference is available for this city yet.";output.style.display="block";if(!cityCode){button.disabled=false;button.textContent="Check this fare";return;}
       try{
         const response=await fetch("/fare-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({city_code:cityCode,origin:lastRoute.original_origin||lastRoute.origin,destination:lastRoute.original_destination||lastRoute.destination,vehicle_type:document.getElementById("vehicleType").value,quoted_fare:amount})});
         const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not check this fare.");

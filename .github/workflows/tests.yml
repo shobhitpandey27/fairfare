@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/location-autocorrect
+      - feature/city-first-location-picker
   pull_request:
     branches:
       - main
