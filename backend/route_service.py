@@ -117,9 +117,12 @@ def _spell_correct_words(place: str) -> str:
         choices = difflib.get_close_matches(
             lowered, _LOCATION_WORDS, n=1, cutoff=0.86
         )
-        corrected.append(
-            prefix + (choices[0] if choices else word) + suffix
-        )
+        replacement = choices[0] if choices else word
+        if word.isupper():
+            replacement = replacement.upper()
+        elif word[:1].isupper():
+            replacement = replacement.capitalize()
+        corrected.append(prefix + replacement + suffix)
     return " ".join(corrected)
 
 
