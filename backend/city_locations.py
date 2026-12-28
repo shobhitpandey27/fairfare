@@ -1,0 +1,162 @@
+"""City-first location catalog backed by India-restricted OpenStreetMap data.
+
+City names are resolved with Nominatim. Named places inside the selected city's
+administrative boundary (or its geocoded bounding box when no boundary relation
+is available) are loaded from Overpass. Results are provider data, not a claim
+that every address or POI in a city is present.
+"""
+import re
+import httpx
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+HEADERS = {"User-Agent": "FairFareIndia/0.5 (educational route lookup prototype)"}
+INDIA_BBOX = (68.1, 6.5, 97.4, 35.7)
+LOCATION_TAGS = (
+    "amenity", "shop", "tourism", "leisure", "public_transport", "railway",
+    "highway", "place", "historic", "aeroway", "office", "healthcare",
+    "education", "man_made",
+)
+
+
+def _in_india(lat: float, lon: float) -> bool:
+    west, south, east, north = INDIA_BBOX
+    return south <= lat <= north and west <= lon <= east
+
+
+def _city_name(address: dict, fallback: str) -> str:
+    for key in ("city", "town", "municipality", "village", "county", "state_district"):
+        if address.get(key):
+            return str(address[key])
+    return fallback.split(",")[0].strip()
+
+
+async def search_cities(query: str) -> list[dict]:
+    query = query.strip()
+    if len(query) < 2:
+        return []
+    timeout = httpx.Timeout(12.0, connect=5.0)
+    async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
+        try:
+            response = await client.get(NOMINATIM_URL, params={
+                "q": query, "format": "jsonv2", "addressdetails": 1,
+                "countrycodes": "in", "limit": 10,
+            })
+            response.raise_for_status()
+            records = response.json()
+        except (httpx.HTTPError, ValueError):
+            return []
+    output, seen = [], set()
+    for item in records if isinstance(records, list) else []:
+        address = item.get("address") or {}
+        try:
+            lat, lon = float(item["lat"]), float(item["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not _in_india(lat, lon):
+            continue
+        name = _city_name(address, str(item.get("display_name") or query))
+        state = str(address.get("state") or "")
+        label = ", ".join(part for part in (name, state, "India") if part)
+        key = re.sub(r"[^a-z0-9]", "", label.casefold())
+        if not name or key in seen:
+            continue
+        seen.add(key)
+        output.append({
+            "name": name, "state": state, "label": label,
+            "display_name": str(item.get("display_name") or label),
+            "lat": lat, "lon": lon, "osm_type": item.get("osm_type"),
+            "osm_id": item.get("osm_id"), "boundingbox": item.get("boundingbox"),
+        })
+    return output
+
+
+async def list_city_locations(city: str) -> dict:
+    city = city.strip()
+    if len(city) < 2:
+        return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap"}
+    timeout = httpx.Timeout(35.0, connect=8.0)
+    async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
+        try:
+            response = await client.get(NOMINATIM_URL, params={
+                "q": city, "format": "jsonv2", "addressdetails": 1,
+                "countrycodes": "in", "limit": 5,
+            })
+            response.raise_for_status()
+            records = response.json()
+        except (httpx.HTTPError, ValueError):
+            return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "City lookup is temporarily unavailable."}
+
+        selected = None
+        for item in records if isinstance(records, list) else []:
+            address = item.get("address") or {}
+            try:
+                lat, lon = float(item["lat"]), float(item["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if _in_india(lat, lon):
+                selected = item
+                break
+        if selected is None:
+            return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "We couldn't identify that city in India. Choose a city suggestion."}
+
+        bbox = selected.get("boundingbox") or []
+        query_area = ""
+        osm_type, osm_id = selected.get("osm_type"), selected.get("osm_id")
+        if osm_type == "relation" and str(osm_id).isdigit():
+            query_area = "area({})->.searchArea;".format(3600000000 + int(osm_id))
+            selector = "(nwr[\"name\"](area.searchArea););"
+        else:
+            try:
+                south, north, west, east = map(float, bbox)
+                # Avoid accidentally querying an entire state/district-sized bbox.
+                if north - south > 1.0 or east - west > 1.0:
+                    raise ValueError("City boundary is too broad")
+                selector = "(nwr[\"name\"]({},{},{},{}););".format(south, west, north, east)
+            except (TypeError, ValueError):
+                lat, lon = float(selected["lat"]), float(selected["lon"])
+                selector = "(nwr[\"name\"](around:12000,{},{}););".format(lat, lon)
+
+        tag_filter = "|".join(LOCATION_TAGS)
+        query = "[out:json][timeout:30];{}{}out center tags 500;".format(query_area, selector)
+        try:
+            overpass = await client.post(OVERPASS_URL, data={"data": query})
+            overpass.raise_for_status()
+            payload = overpass.json()
+        except (httpx.HTTPError, ValueError):
+            return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "The location directory is temporarily busy. Please try again."}
+
+    locations, seen = [], set()
+    for element in payload.get("elements", []):
+        tags = element.get("tags") or {}
+        name = str(tags.get("name") or "").strip()
+        if not name:
+            continue
+        category = next((key for key in LOCATION_TAGS if tags.get(key)), "place")
+        category_value = str(tags.get(category) or category).replace("_", " ")
+        address_parts = [name]
+        for key in ("addr:suburb", "addr:city", "addr:district"):
+            value = str(tags.get(key) or "").strip()
+            if value and value.casefold() not in {part.casefold() for part in address_parts}:
+                address_parts.append(value)
+        label = " — ".join(address_parts)
+        identity = re.sub(r"[^a-z0-9]", "", label.casefold())
+        if identity in seen:
+            continue
+        seen.add(identity)
+        center = element.get("center") or {}
+        lat, lon = element.get("lat", center.get("lat")), element.get("lon", center.get("lon"))
+        locations.append({
+            "name": name, "label": label, "category": category_value,
+            "lat": lat, "lon": lon, "osm_type": element.get("type"),
+            "osm_id": element.get("id"),
+        })
+    locations.sort(key=lambda item: (item["name"].casefold(), item["category"]))
+    return {
+        "city": _city_name(selected.get("address") or {}, city),
+        "state": (selected.get("address") or {}).get("state", ""),
+        "locations": locations,
+        "count": len(locations),
+        "source": "OpenStreetMap",
+        "coverage_note": "Locations are sourced from mapped OpenStreetMap places. Some addresses and businesses may not be listed.",
+    }
