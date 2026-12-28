@@ -7,6 +7,7 @@ on:
       - feature/location-autocorrect
       - feature/city-first-location-picker
       - fix/state-name-city-discovery
+      - fix/city-search-coverage
   pull_request:
     branches:
       - main
