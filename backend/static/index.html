@@ -37,6 +37,7 @@
         <form id="routeForm">
           <label for="origin">Pickup location</label><div class="suggest-wrap"><input id="origin" name="origin" autocomplete="off" placeholder="Start typing a place in India…" minlength="3" maxlength="200" required aria-autocomplete="list" aria-controls="originSuggestions"><div id="originSuggestions" class="suggestions" role="listbox"></div></div>
           <label for="destination">Destination</label><div class="suggest-wrap"><input id="destination" name="destination" autocomplete="off" placeholder="Start typing your destination…" minlength="3" maxlength="200" required aria-autocomplete="list" aria-controls="destinationSuggestions"><div id="destinationSuggestions" class="suggestions" role="listbox"></div></div>
+          <p class="hint">Spelling help: type at least 3 characters, then choose the correct suggestion for either location.</p>
           <label for="city">City code (optional)</label><input id="city" name="city_code" placeholder="e.g. mathura" maxlength="80">
           <p class="hint">Tip: include the city name with both places if the landmark may exist in more than one city.</p>
           <button id="submitBtn" type="submit">Find route and distance</button>
