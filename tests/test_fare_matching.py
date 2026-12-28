@@ -3,7 +3,11 @@
 import unittest
 
 from backend.main import _place_matches
-from backend.route_service import _PHRASE_ALIASES, _spell_correct_words
+from backend.route_service import (
+    _PHRASE_ALIASES,
+    _likely_typo_correction,
+    _spell_correct_words,
+)
 
 
 class PlaceAutocorrectTests(unittest.TestCase):
@@ -17,6 +21,23 @@ class PlaceAutocorrectTests(unittest.TestCase):
         self.assertEqual(
             _PHRASE_ALIASES["krishan janam bhumi"],
             "Shri Krishna Janmabhoomi",
+        )
+
+    def test_provider_result_can_correct_an_unlisted_place_typo(self):
+        self.assertEqual(
+            _likely_typo_correction("Mathra Junction", "Mathura Junction"),
+            "Mathura Junction",
+        )
+
+    def test_provider_result_can_correct_an_unlisted_landmark_typo(self):
+        self.assertEqual(
+            _likely_typo_correction("Vrindavn", "Vrindavan"),
+            "Vrindavan",
+        )
+
+    def test_provider_result_does_not_claim_a_correction_for_exact_match(self):
+        self.assertIsNone(
+            _likely_typo_correction("Mathura Junction", "Mathura Junction")
         )
 
 
