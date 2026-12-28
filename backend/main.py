@@ -8,7 +8,13 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend.city_registry import get_city, list_cities
-from backend.route_service import RouteLookupError, get_route, suggest_places
+from backend.route_service import (
+    RouteLookupError,
+    _PHRASE_ALIASES,
+    _spell_correct_words,
+    get_route,
+    suggest_places,
+)
 
 app = FastAPI(
     title="FairFare India API",
@@ -60,7 +66,22 @@ def read_cities() -> dict:
 @app.get("/suggest")
 async def read_place_suggestions(q: str = Query(min_length=3, max_length=160)) -> dict:
     """Suggest matching Indian places while the visitor types."""
-    return {"suggestions": await suggest_places(q)}
+    suggestions = await suggest_places(q)
+    cleaned = re.sub(r"[^A-Za-z0-9]", "", q).lower()
+    spaced = re.sub(r"[^a-z0-9]+", " ", q.lower()).strip()
+    correction = (
+        _PHRASE_ALIASES.get(cleaned)
+        or _PHRASE_ALIASES.get(spaced)
+        or _spell_correct_words(q)
+    )
+    if correction.lower() == q.strip().lower():
+        correction = None
+    if correction is None:
+        correction = next(
+            (item.get("correction") for item in suggestions if item.get("correction")),
+            None,
+        )
+    return {"query": q, "correction": correction, "suggestions": suggestions}
 
 
 @app.post("/route")

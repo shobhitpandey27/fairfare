@@ -82,6 +82,8 @@ _PHRASE_ALIASES = {
     "shrikrishnajanmasthan": "Shri Krishna Janmasthan Temple",
     "krishnjanambhoomi": "Krishna Janmabhoomi",
     "krishnajanambhoomi": "Krishna Janmabhoomi",
+    "krishanjanambhumi": "Krishna Janmabhoomi",
+    "krishan janam bhumi": "Shri Krishna Janmabhoomi",
 }
 _JOINED_ALIASES = {
     "redfort": "red fort",
@@ -115,9 +117,12 @@ def _spell_correct_words(place: str) -> str:
         choices = difflib.get_close_matches(
             lowered, _LOCATION_WORDS, n=1, cutoff=0.86
         )
-        corrected.append(
-            prefix + (choices[0] if choices else word) + suffix
-        )
+        replacement = choices[0] if choices else word
+        if word.isupper():
+            replacement = replacement.upper()
+        elif word[:1].isupper():
+            replacement = replacement.capitalize()
+        corrected.append(prefix + replacement + suffix)
     return " ".join(corrected)
 
 
@@ -426,25 +431,67 @@ def cleaned_lower(value: str) -> str:
     return _clean_place(value).lower()
 
 
+def _likely_typo_correction(query: str, candidate_name: str) -> str | None:
+    """Infer a possible correction from a geocoder's ranked place name."""
+    query_tokens = re.findall(r"[a-z0-9]+", query.lower())
+    candidate_tokens = re.findall(r"[a-z0-9]+", candidate_name.lower())
+    if not query_tokens or not candidate_tokens:
+        return None
+    generic = {
+        "near", "the", "at", "in", "to", "and", "of", "road", "street",
+        "area", "city", "india", "junction", "station", "railway", "bus",
+        "stand", "market", "temple", "mandir", "sector", "phase",
+    }
+    meaningful = [token for token in query_tokens if len(token) >= 4 and token not in generic]
+    if not meaningful:
+        return None
+    scores = [
+        max(difflib.SequenceMatcher(None, token, candidate).ratio()
+            for candidate in candidate_tokens)
+        for token in meaningful
+    ]
+    if min(scores) < 0.78 or sum(scores) / len(scores) < 0.84:
+        return None
+    if all(score >= 0.98 for score in scores):
+        return None
+    return candidate_name
+
+
 async def suggest_places(query: str) -> list[dict]:
-    """Return lightweight India-only place suggestions for the typing UI."""
+    """Return India-only place suggestions with provider-driven typo hints."""
     cleaned = _clean_place(query)
     if len(cleaned) < 3:
         return []
+
     compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
-    search_query = _PHRASE_ALIASES.get(compact, _spell_correct_words(cleaned))
-    suggestions = []
-    try:
-        async with httpx.AsyncClient(
-            headers=HEADERS, timeout=httpx.Timeout(8.0, connect=4.0),
-            follow_redirects=True
-        ) as client:
-            # TomTom fuzzy suggestions correct typos across its indexed Indian
-            # places; Photon remains a free fallback if TomTom is unavailable.
+    spaced = re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+    known_correction = (
+        _PHRASE_ALIASES.get(compact)
+        or _PHRASE_ALIASES.get(spaced)
+        or _spell_correct_words(cleaned)
+    )
+    if known_correction and known_correction.lower() == cleaned.lower():
+        known_correction = None
+
+    # Search the original wording first: geocoders can fuzzy-match names that
+    # are not present in any manually maintained vocabulary.
+    search_queries = [cleaned]
+    if known_correction and known_correction.lower() != cleaned.lower():
+        search_queries.append(known_correction)
+
+    async with httpx.AsyncClient(
+        headers=HEADERS,
+        timeout=httpx.Timeout(8.0, connect=4.0),
+        follow_redirects=True,
+    ) as client:
+        seen = set()
+        suggestions = []
+        correction = known_correction
+
+        for search_query in search_queries:
             tomtom_results = await _tomtom_search(
                 client, search_query, limit=8, typeahead=True
             )
-            seen = set()
             for item in tomtom_results:
                 match = _tomtom_result_location(item, search_query)
                 if not match:
@@ -453,33 +500,62 @@ async def suggest_places(query: str) -> list[dict]:
                 if label.lower() in seen:
                     continue
                 seen.add(label.lower())
-                suggestions.append({"label": label, "source": "TomTom"})
+                poi_name = str(
+                    (item.get("poi") or {}).get("name") or label.split(",")[0]
+                ).strip()
+                if correction is None:
+                    correction = _likely_typo_correction(cleaned, poi_name)
+                suggestions.append({
+                    "label": label,
+                    "source": "TomTom",
+                    "correction": correction,
+                })
             if suggestions:
-                return suggestions
+                break
 
-            response = await client.get(
-                PHOTON_URL,
-                params={"q": search_query, "limit": 8, "lang": "en", "bbox": INDIA_BBOX},
-            )
-            response.raise_for_status()
-            features = response.json().get("features", [])
-    except (httpx.HTTPError, ValueError):
-        return []
+        # Photon is the free fallback when TomTom is unavailable or has no hit.
+        if not suggestions:
+            for search_query in search_queries:
+                try:
+                    response = await client.get(
+                        PHOTON_URL,
+                        params={
+                            "q": search_query,
+                            "limit": 8,
+                            "lang": "en",
+                            "bbox": INDIA_BBOX,
+                        },
+                    )
+                    response.raise_for_status()
+                    features = response.json().get("features", [])
+                except (httpx.HTTPError, ValueError):
+                    continue
 
-    seen = set()
-    for feature in features:
-        props = feature.get("properties") or {}
-        country = str(props.get("country", "")).lower()
-        if country and country not in {"india", "भारत"}:
-            continue
-        parts = []
-        for key in ("name", "street", "district", "city", "state", "postcode"):
-            value = props.get(key)
-            if value and str(value) not in parts:
-                parts.append(str(value))
-        label = ", ".join(parts)
-        if not label or label.lower() in seen:
-            continue
-        seen.add(label.lower())
-        suggestions.append({"label": label})
-    return suggestions
+                for feature in features:
+                    props = feature.get("properties") or {}
+                    country = str(props.get("country", "")).lower()
+                    if country and country not in {"india", "भारत"}:
+                        continue
+                    parts = []
+                    for key in ("name", "street", "district", "city", "state", "postcode"):
+                        value = props.get(key)
+                        if value and str(value) not in parts:
+                            parts.append(str(value))
+                    label = ", ".join(parts)
+                    if not label or label.lower() in seen:
+                        continue
+                    seen.add(label.lower())
+                    place_name = str(props.get("name") or label.split(",")[0]).strip()
+                    if correction is None:
+                        correction = _likely_typo_correction(cleaned, place_name)
+                    suggestions.append({
+                        "label": label,
+                        "source": "Photon",
+                        "correction": correction,
+                    })
+                if suggestions:
+                    break
+
+        for item in suggestions:
+            item["correction"] = correction
+        return suggestions
