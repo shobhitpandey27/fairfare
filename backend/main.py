@@ -60,7 +60,18 @@ def read_cities() -> dict:
 @app.get("/suggest")
 async def read_place_suggestions(q: str = Query(min_length=3, max_length=160)) -> dict:
     """Suggest matching Indian places while the visitor types."""
-    return {"suggestions": await suggest_places(q)}
+    suggestions = await suggest_places(q)
+    cleaned = re.sub(r"[^A-Za-z0-9]", "", q).lower()
+    spaced = re.sub(r"[^a-z0-9]+", " ", q.lower()).strip()
+    from backend.route_service import _PHRASE_ALIASES, _spell_correct_words
+    correction = (
+        _PHRASE_ALIASES.get(cleaned)
+        or _PHRASE_ALIASES.get(spaced)
+        or _spell_correct_words(q)
+    )
+    if correction.lower() == q.strip().lower():
+        correction = None
+    return {"query": q, "correction": correction, "suggestions": suggestions}
 
 
 @app.post("/route")
