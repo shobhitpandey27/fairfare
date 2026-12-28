@@ -32,41 +32,45 @@ def _city_name(address: dict, fallback: str) -> str:
 
 
 async def search_cities(query: str) -> list[dict]:
+    """Use Photon fuzzy search for city names without querying Nominatim per keystroke."""
     query = query.strip()
     if len(query) < 2:
         return []
     timeout = httpx.Timeout(12.0, connect=5.0)
     async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
         try:
-            response = await client.get(NOMINATIM_URL, params={
-                "q": query, "format": "jsonv2", "addressdetails": 1,
-                "countrycodes": "in", "limit": 10,
+            response = await client.get("https://photon.komoot.io/api/", params={
+                "q": query, "limit": 20, "lang": "en",
+                "bbox": "68.1,6.5,97.4,35.7",
             })
             response.raise_for_status()
-            records = response.json()
-        except (httpx.HTTPError, ValueError):
+            features = response.json().get("features", [])
+        except (httpx.HTTPError, ValueError, TypeError):
             return []
     output, seen = [], set()
-    for item in records if isinstance(records, list) else []:
-        address = item.get("address") or {}
-        try:
-            lat, lon = float(item["lat"]), float(item["lon"])
-        except (KeyError, TypeError, ValueError):
+    for feature in features if isinstance(features, list) else []:
+        props = feature.get("properties") or {}
+        country = str(props.get("country") or "").strip().casefold()
+        if country and country not in {"india", "भारत"}:
             continue
-        if not _in_india(lat, lon):
+        place_type = str(props.get("osm_value") or "").casefold()
+        if place_type not in {"city", "town", "village", "municipality", "hamlet"}:
             continue
-        name = _city_name(address, str(item.get("display_name") or query))
-        state = str(address.get("state") or "")
+        name = str(props.get("name") or "").strip()
+        if not name:
+            continue
+        state = str(props.get("state") or "")
         label = ", ".join(part for part in (name, state, "India") if part)
         key = re.sub(r"[^a-z0-9]", "", label.casefold())
-        if not name or key in seen:
+        if key in seen:
             continue
         seen.add(key)
+        coords = (feature.get("geometry") or {}).get("coordinates") or []
+        lon, lat = (coords[0], coords[1]) if len(coords) >= 2 else (None, None)
         output.append({
             "name": name, "state": state, "label": label,
-            "display_name": str(item.get("display_name") or label),
-            "lat": lat, "lon": lon, "osm_type": item.get("osm_type"),
-            "osm_id": item.get("osm_id"), "boundingbox": item.get("boundingbox"),
+            "display_name": label, "lat": lat, "lon": lon,
+            "osm_type": props.get("osm_type"), "osm_id": props.get("osm_id"),
         })
     return output
 
@@ -117,7 +121,7 @@ async def list_city_locations(city: str) -> dict:
                 lat, lon = float(selected["lat"]), float(selected["lon"])
                 selector = "(nwr[\"name\"](around:12000,{},{}););".format(lat, lon)
 
-        query = "[out:json][timeout:30];{}{}out center tags 500;".format(query_area, selector)
+        query = "[out:json][timeout:30];{}{}out center tags 1000;".format(query_area, selector)
         try:
             overpass = await client.post(OVERPASS_URL, data={"data": query})
             overpass.raise_for_status()
