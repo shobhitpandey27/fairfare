@@ -500,126 +500,130 @@ async def _nominatim_suggestions(
     return suggestions
 
 
+async def _photon_suggestions(
+    client: httpx.AsyncClient, query: str, limit: int = 8
+) -> list[dict]:
+    """Query Photon fuzzy search and normalize India-only results."""
+    try:
+        response = await client.get(
+            PHOTON_URL,
+            params={"q": query, "limit": limit, "lang": "en", "bbox": INDIA_BBOX},
+        )
+        response.raise_for_status()
+        features = response.json().get("features", [])
+    except (httpx.HTTPError, ValueError, TypeError):
+        return []
+
+    output = []
+    for feature in features if isinstance(features, list) else []:
+        props = feature.get("properties") or {}
+        country = str(props.get("country", "")).strip().lower()
+        if country and country not in {"india", "भारत"}:
+            continue
+        parts = []
+        for key in ("name", "street", "district", "city", "state", "postcode"):
+            value = props.get(key)
+            if value and str(value) not in parts:
+                parts.append(str(value))
+        label = ", ".join(parts)
+        if label:
+            output.append({"label": label, "source": "Photon", "correction": None})
+    return output
+
+
+async def _tomtom_suggestions(
+    client: httpx.AsyncClient, query: str, limit: int = 8
+) -> list[dict]:
+    """Query TomTom's fuzzy typeahead when an API key is configured."""
+    output = []
+    for item in await _tomtom_search(client, query, limit=limit, typeahead=True):
+        match = _tomtom_result_location(item, query)
+        if match:
+            output.append({
+                "label": match[2],
+                "source": "TomTom",
+                "correction": None,
+            })
+    return output
+
+
+def _suggestion_queries(query: str) -> list[str]:
+    """Build case/spacing/punctuation-insensitive query variants."""
+    cleaned = _clean_place(query)
+    compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
+    spaced = re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+    variants = [cleaned]
+    if spaced and spaced.lower() != cleaned.lower():
+        variants.append(spaced)
+    alias = _PHRASE_ALIASES.get(compact) or _PHRASE_ALIASES.get(spaced)
+    corrected = _spell_correct_words(cleaned)
+    for candidate in (alias, corrected):
+        if candidate and candidate.casefold() not in {v.casefold() for v in variants}:
+            variants.append(candidate)
+    return variants[:3]
+
+
 async def suggest_places(query: str) -> list[dict]:
-    """Return India-only place suggestions with provider-driven typo hints."""
+    """Search several India-wide geocoders and merge their fuzzy matches.
+
+    Provider calls are independent: a partial or empty response from one
+    service must not prevent the other services from returning useful places.
+    Nominatim is queried sequentially (one request per user input) to respect
+    its public-service usage policy.
+    """
     cleaned = _clean_place(query)
     if len(cleaned) < 3:
         return []
 
-    compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
-    spaced = re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
-    known_correction = (
-        _PHRASE_ALIASES.get(compact)
-        or _PHRASE_ALIASES.get(spaced)
-        or _spell_correct_words(cleaned)
-    )
-    if known_correction and known_correction.lower() == cleaned.lower():
-        known_correction = None
-
-    # Search the original wording first: geocoders can fuzzy-match names that
-    # are not present in any manually maintained vocabulary.
-    search_queries = [cleaned]
-    if known_correction and known_correction.lower() != cleaned.lower():
-        search_queries.append(known_correction)
-
+    queries = _suggestion_queries(cleaned)
+    timeout = httpx.Timeout(12.0, connect=5.0)
     async with httpx.AsyncClient(
-        headers=HEADERS,
-        timeout=httpx.Timeout(8.0, connect=4.0),
-        follow_redirects=True,
+        headers=HEADERS, timeout=timeout, follow_redirects=True
     ) as client:
-        seen = set()
+        tasks = []
+        # TomTom and Photon support fuzzy matching and can be queried for
+        # alternate normalized forms in parallel.
+        for candidate in queries:
+            tasks.append(_tomtom_suggestions(client, candidate, limit=8))
+            tasks.append(_photon_suggestions(client, candidate, limit=8))
+        provider_results = await asyncio.gather(*tasks, return_exceptions=True)
+
         suggestions = []
-        correction = known_correction
-
-        for search_query in search_queries:
-            tomtom_results = await _tomtom_search(
-                client, search_query, limit=8, typeahead=True
-            )
-            for item in tomtom_results:
-                match = _tomtom_result_location(item, search_query)
-                if not match:
+        seen = set()
+        for result in provider_results:
+            if isinstance(result, Exception):
+                continue
+            for item in result:
+                label = str(item.get("label") or "").strip()
+                key = re.sub(r"[^a-z0-9]", "", label.casefold())
+                if not label or key in seen:
                     continue
-                label = match[2]
-                if label.lower() in seen:
-                    continue
-                seen.add(label.lower())
-                poi_name = str(
-                    (item.get("poi") or {}).get("name") or label.split(",")[0]
-                ).strip()
-                if correction is None:
-                    correction = _likely_typo_correction(cleaned, poi_name)
-                suggestions.append({
-                    "label": label,
-                    "source": "TomTom",
-                    "correction": correction,
-                })
-            if suggestions:
-                break
+                seen.add(key)
+                suggestions.append(item)
 
-        # Photon is the free fallback when TomTom is unavailable or has no hit.
-        if not suggestions:
-            for search_query in search_queries:
-                try:
-                    response = await client.get(
-                        PHOTON_URL,
-                        params={
-                            "q": search_query,
-                            "limit": 8,
-                            "lang": "en",
-                            "bbox": INDIA_BBOX,
-                        },
-                    )
-                    response.raise_for_status()
-                    features = response.json().get("features", [])
-                except (httpx.HTTPError, ValueError):
-                    continue
+        # Nominatim is a final independent source, even if another provider
+        # returned a few results; this avoids a single weak provider hiding
+        # better landmark/station matches.
+        nominatim_query = queries[0]
+        nominatim_results = await _nominatim_suggestions(
+            client, nominatim_query, limit=8
+        )
+        for item in nominatim_results:
+            label = str(item.get("label") or "").strip()
+            key = re.sub(r"[^a-z0-9]", "", label.casefold())
+            if label and key not in seen:
+                seen.add(key)
+                suggestions.append(item)
 
-                for feature in features:
-                    props = feature.get("properties") or {}
-                    country = str(props.get("country", "")).lower()
-                    if country and country not in {"india", "भारत"}:
-                        continue
-                    parts = []
-                    for key in ("name", "street", "district", "city", "state", "postcode"):
-                        value = props.get(key)
-                        if value and str(value) not in parts:
-                            parts.append(str(value))
-                    label = ", ".join(parts)
-                    if not label or label.lower() in seen:
-                        continue
-                    seen.add(label.lower())
-                    place_name = str(props.get("name") or label.split(",")[0]).strip()
-                    if correction is None:
-                        correction = _likely_typo_correction(cleaned, place_name)
-                    suggestions.append({
-                        "label": label,
-                        "source": "Photon",
-                        "correction": correction,
-                    })
-                if suggestions:
-                    break
-
-        # Nominatim is the final autocomplete fallback. The route endpoint
-        # already uses it; autocomplete must use it too so valid places do not
-        # disappear merely because TomTom/Photon return no results.
-        if not suggestions:
-            for search_query in search_queries:
-                nominatim_results = await _nominatim_suggestions(
-                    client, search_query, limit=8
-                )
-                for item in nominatim_results:
-                    label = item["label"]
-                    if label.lower() in seen:
-                        continue
-                    seen.add(label.lower())
-                    place_name = label.split(",")[0].strip()
-                    if correction is None:
-                        correction = _likely_typo_correction(cleaned, place_name)
-                    item["correction"] = correction
-                    suggestions.append(item)
-                if suggestions:
-                    break
-
-        for item in suggestions:
-            item["correction"] = correction
-        return suggestions
+    # Put provider-ranked exact/near matches first, then expose the source's
+    # best candidate as a correction hint when the typed wording differs.
+    correction = None
+    for item in suggestions:
+        label = item["label"]
+        candidate = label.split(",")[0].strip()
+        correction = _likely_typo_correction(cleaned, candidate)
+        if correction:
+            break
+    for item in suggestions:
+        item["correction"] = correction
+    return suggestions
