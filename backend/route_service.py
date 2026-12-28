@@ -91,6 +91,11 @@ _JOINED_ALIASES = {
     "goldentemple": "golden temple",
     "victoriamemorial": "victoria memorial",
     "krishnajanmabhoomi": "krishna janmabhoomi",
+    "krishanjanambhumi": "Krishna Janmabhoomi",
+    "krishan janam bhumi": "Shri Krishna Janmabhoomi",
+    "mathra": "Mathura",
+    "mathra junction": "Mathura Junction",
+    "vrindavn": "Vrindavan",
 }
 
 
@@ -432,7 +437,14 @@ async def suggest_places(query: str) -> list[dict]:
     if len(cleaned) < 3:
         return []
     compact = re.sub(r"[^A-Za-z0-9]", "", cleaned).lower()
-    search_query = _PHRASE_ALIASES.get(compact, _spell_correct_words(cleaned))
+    spaced = re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+    corrected_query = (
+        _PHRASE_ALIASES.get(compact)
+        or _PHRASE_ALIASES.get(spaced)
+        or _spell_correct_words(cleaned)
+    )
+    has_spelling_correction = corrected_query.lower() != cleaned.lower()
+    search_query = corrected_query
     suggestions = []
     try:
         async with httpx.AsyncClient(
@@ -453,7 +465,11 @@ async def suggest_places(query: str) -> list[dict]:
                 if label.lower() in seen:
                     continue
                 seen.add(label.lower())
-                suggestions.append({"label": label, "source": "TomTom"})
+                suggestions.append({
+                    "label": label,
+                    "source": "TomTom",
+                    "correction": corrected_query if has_spelling_correction else None,
+                })
             if suggestions:
                 return suggestions
 
@@ -481,5 +497,9 @@ async def suggest_places(query: str) -> list[dict]:
         if not label or label.lower() in seen:
             continue
         seen.add(label.lower())
-        suggestions.append({"label": label})
+        suggestions.append({
+            "label": label,
+            "source": "Photon",
+            "correction": corrected_query if has_spelling_correction else None,
+        })
     return suggestions
