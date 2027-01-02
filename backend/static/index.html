@@ -200,7 +200,7 @@
       setSelectLoading(pickupSelect,"Loading locations…");setSelectLoading(dropSelect,"Loading locations…");
       cityStatus.textContent="Loading mapped places in "+city.label+"…";
       try{
-        const response=await fetch("/city-locations?city="+encodeURIComponent(city.label));
+        const response=await fetch("/city-locations?city="+encodeURIComponent(city.name+", "+city.state));
         const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not load this city's locations.");
         if(!data.locations?.length)throw new Error(data.error||"No mapped locations were returned for this city.");
         populateLocations(data.locations);
