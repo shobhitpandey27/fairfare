@@ -59,35 +59,30 @@ LOCATION_TAGS = (
 
 
 async def _overpass_query(client: httpx.AsyncClient, query: str) -> dict:
-    """Query public Overpass mirrors concurrently; return the first valid response."""
+    """Query public Overpass mirrors and prefer the response with most mapped places.
+
+    A mirror returning a valid but empty result must not win the race and hide
+    useful data from another mirror.
+    """
     async def request_one(endpoint: str):
-        response = await client.post(endpoint, data={"data": query}, timeout=18.0)
+        response = await client.post(endpoint, data={"data": query}, timeout=25.0)
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, dict) or not isinstance(payload.get("elements"), list):
             raise ValueError("Invalid Overpass response")
         return payload
 
-    tasks = [asyncio.create_task(request_one(endpoint)) for endpoint in OVERPASS_URLS]
-    try:
-        pending = set(tasks)
-        errors = []
-        while pending:
-            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-            for task in done:
-                try:
-                    result = task.result()
-                    for other in pending:
-                        other.cancel()
-                    return result
-                except Exception as exc:
-                    errors.append(exc)
-        raise httpx.HTTPError("All public Overpass instances failed") from (errors[-1] if errors else None)
-    finally:
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+    results = await asyncio.gather(
+        *(request_one(endpoint) for endpoint in OVERPASS_URLS),
+        return_exceptions=True,
+    )
+    valid = [item for item in results if isinstance(item, dict)]
+    if valid:
+        # Empty mirrors are common during load-balancing; use the richest
+        # successful response instead of whichever server answered first.
+        return max(valid, key=lambda item: len(item.get("elements", [])))
+    errors = [item for item in results if isinstance(item, Exception)]
+    raise httpx.HTTPError("All public Overpass instances failed") from (errors[-1] if errors else None)
 
 async def _resolve_city_fallback(client: httpx.AsyncClient, city: str) -> dict | None:
     """Resolve a city via Photon or the built-in city-centre index."""
