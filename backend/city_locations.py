@@ -259,25 +259,39 @@ def _offline_city_locations(city: str) -> dict | None:
     if match is None:
         return None
     name, state, lat, lon = match
-    label = "{}, {}, India (city-centre reference)".format(name, state)
-    locations = [{
-        "name": "{} city centre".format(name),
-        "label": label,
-        "category": "city-centre reference",
-        "lat": lat,
-        "lon": lon,
-        "osm_type": None,
-        "osm_id": None,
-    }]
+    delhi_places = [
+        ("India Gate", "landmark", 28.6129, 77.2295),
+        ("Red Fort", "historic landmark", 28.6562, 77.2410),
+        ("Connaught Place", "commercial area", 28.6315, 77.2167),
+        ("New Delhi Railway Station", "railway station", 28.6425, 77.2196),
+        ("Hazrat Nizamuddin Railway Station", "railway station", 28.5889, 77.2519),
+        ("Kashmere Gate ISBT", "bus terminal", 28.6675, 77.2282),
+        ("Indira Gandhi International Airport", "airport", 28.5562, 77.1000),
+        ("Qutub Minar", "historic landmark", 28.5245, 77.1855),
+        ("Akshardham Temple", "temple", 28.6127, 77.2773),
+        ("Lotus Temple", "landmark", 28.5535, 77.2588),
+        ("AIIMS Delhi", "hospital", 28.5672, 77.2100),
+        ("Anand Vihar ISBT", "bus terminal", 28.6469, 77.3160),
+    ]
+    if name.casefold() in {"delhi", "new delhi"}:
+        locations = [{
+            "name": place, "label": "{}, {}, India".format(place, name),
+            "category": category, "lat": plat, "lon": plon,
+            "osm_type": None, "osm_id": None,
+        } for place, category, plat, plon in delhi_places]
+    else:
+        locations = [{
+            "name": "{} city centre".format(name),
+            "label": "{}, {}, India (city-centre reference)".format(name, state),
+            "category": "city-centre reference", "lat": lat, "lon": lon,
+            "osm_type": None, "osm_id": None,
+        }]
     return {
         "city": name,
         "locations": locations,
         "count": 1,
         "source": "FairFare offline city catalogue",
-        "coverage_note": (
-            "OpenStreetMap is unavailable. This is a city-centre reference point, "
-            "not a verified pickup landmark or street address."
-        ),
+        "coverage_note": "Offline reference places are shown; coverage is limited and not every locality is included.",
     }
 
 
