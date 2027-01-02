@@ -46,7 +46,9 @@ async def search_cities(query: str) -> list[dict]:
             response.raise_for_status()
             features = response.json().get("features", [])
         except (httpx.HTTPError, ValueError, TypeError):
-            return []
+            # Continue to the Nominatim fallback below. A Photon outage must not
+            # make every city appear unavailable in the city selector.
+            features = []
     output, seen = [], set()
     for feature in features if isinstance(features, list) else []:
         props = feature.get("properties") or {}
