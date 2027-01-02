@@ -9,7 +9,11 @@ import re
 import httpx
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+]
 HEADERS = {"User-Agent": "FairFareIndia/0.5 (educational route lookup prototype)"}
 INDIA_BBOX = (68.1, 6.5, 97.4, 35.7)
 
@@ -48,6 +52,52 @@ LOCATION_TAGS = (
     "highway", "place", "historic", "aeroway", "office", "healthcare",
     "education", "man_made",
 )
+
+
+
+async def _overpass_query(client: httpx.AsyncClient, query: str) -> dict:
+    """Try independent public Overpass instances for any selected Indian city."""
+    last_error = None
+    for endpoint in OVERPASS_URLS:
+        try:
+            response = await client.post(endpoint, data={"data": query})
+            response.raise_for_status()
+            payload = response.json()
+            if isinstance(payload, dict) and isinstance(payload.get("elements"), list):
+                return payload
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            last_error = exc
+    raise httpx.HTTPError("All public Overpass instances failed") from last_error
+
+
+async def _resolve_city_fallback(client: httpx.AsyncClient, city: str) -> dict | None:
+    """Resolve a city via Photon or the built-in city-centre index."""
+    query = city.split(",")[0].strip()
+    try:
+        response = await client.get("https://photon.komoot.io/api/", params={
+            "q": query, "limit": 10, "lang": "en",
+            "bbox": "68.1,6.5,97.4,35.7",
+        })
+        response.raise_for_status()
+        for feature in response.json().get("features", []):
+            props = feature.get("properties") or {}
+            coords = (feature.get("geometry") or {}).get("coordinates") or []
+            if len(coords) < 2 or (props.get("country") or "").casefold() not in {"india", "भारत"}:
+                continue
+            if str(props.get("osm_value") or "").casefold() not in {"city", "town", "village", "municipality"}:
+                continue
+            return {
+                "lat": coords[1], "lon": coords[0],
+                "address": {"city": props.get("city") or props.get("name") or query,
+                            "state": props.get("state") or ""},
+            }
+    except (httpx.HTTPError, ValueError, TypeError):
+        pass
+    normalized = re.sub(r"[^a-z0-9]", "", query.casefold())
+    for name, state, lat, lon in CORE_CITIES:
+        if re.sub(r"[^a-z0-9]", "", name.casefold()) == normalized:
+            return {"lat": lat, "lon": lon, "address": {"city": name, "state": state}}
+    return None
 
 
 def _in_india(lat: float, lon: float) -> bool:
@@ -329,27 +379,34 @@ async def list_city_locations(city: str) -> dict:
             response.raise_for_status()
             records = response.json()
         except (httpx.HTTPError, ValueError):
-            return _offline_city_locations(city) or {
-                "city": city, "locations": [], "count": 0,
-                "source": "FairFare offline catalogue",
-                "error": "OpenStreetMap is unavailable and this city has no offline reference point yet.",
-            }
-
-        selected = None
-        for item in records if isinstance(records, list) else []:
+            selected = await _resolve_city_fallback(client, city)
+            if selected is None:
+                return _offline_city_locations(city) or {
+                    "city": city, "locations": [], "count": 0,
+                    "source": "FairFare offline catalogue",
+                    "error": "City lookup services are unavailable for this city.",
+                }
+            selected["osm_type"] = None
+            selected["osm_id"] = None
+            selected["boundingbox"] = []
+        else:
+            if selected is None:
+            for item in records if isinstance(records, list) else []:
             address = item.get("address") or {}
             try:
                 lat, lon = float(item["lat"]), float(item["lon"])
             except (KeyError, TypeError, ValueError):
                 continue
-            if _in_india(lat, lon):
-                selected = item
-                break
+                if _in_india(lat, lon):
+                    selected = item
+                    break
+        if selected is None:
+            selected = await _resolve_city_fallback(client, city)
         if selected is None:
             return _offline_city_locations(city) or {
                 "city": city, "locations": [], "count": 0,
                 "source": "FairFare offline catalogue",
-                "error": "This city is not yet in the offline location catalogue.",
+                "error": "City lookup services are unavailable for this city.",
             }
 
         bbox = selected.get("boundingbox") or []
@@ -371,7 +428,7 @@ async def list_city_locations(city: str) -> dict:
 
         query = "[out:json][timeout:30];{}{}out center tags 1000;".format(query_area, selector)
         try:
-            overpass = await client.post(OVERPASS_URL, data={"data": query})
+            overpass = await _overpass_query(client, query)
             overpass.raise_for_status()
             payload = overpass.json()
         except (httpx.HTTPError, ValueError):
@@ -384,7 +441,7 @@ async def list_city_locations(city: str) -> dict:
                     '(nwr["name"](around:10000,{},{}););'
                     'out center tags 500;'
                 ).format(center_lat, center_lon)
-                fallback_response = await client.post(OVERPASS_URL, data={"data": fallback_query})
+                fallback_response = await _overpass_query(client, fallback_query)
                 fallback_response.raise_for_status()
                 payload = fallback_response.json()
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
@@ -435,7 +492,7 @@ async def list_city_locations(city: str) -> dict:
                 '(nwr["name"](around:15000,{},{}););'
                 'out center tags 700;'
             ).format(center_lat, center_lon)
-            fallback_response = await client.post(OVERPASS_URL, data={"data": fallback_query})
+            fallback_response = await _overpass_query(client, fallback_query)
             fallback_response.raise_for_status()
             fallback_payload = fallback_response.json()
         except (httpx.HTTPError, ValueError, TypeError, KeyError):
