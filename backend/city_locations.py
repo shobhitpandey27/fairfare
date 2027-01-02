@@ -281,7 +281,7 @@ async def search_cities(query: str) -> list[dict]:
             "[out:json][timeout:25];"
             "area({})->.stateArea;"
             "nwr[place~\"^(city|town|village|municipality)$\"](area.stateArea);"
-            "out center tags 500;"
+            "out center tags;"
         ).format(area_id)
         try:
             payload = await _overpass_query(client, overpass_query)
@@ -434,18 +434,18 @@ async def list_city_locations(city: str) -> dict:
                     float(selected["lat"]), float(selected["lon"])
                 )
 
-        query = "[out:json][timeout:30];{}{}out center tags 5000;".format(query_area, selector)
+        query = "[out:json][timeout:30];{}{}out center tags;".format(query_area, selector)
         try:
             payload = await _overpass_query(client, query)
-        except (httpx.HTTPError, ValueError, TypeError):
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
             fallback_query = (
                 '[out:json][timeout:45];'
                 '(nwr["name"](around:30000,{},{}););'
-                'out center tags 5000;'
+                'out center tags;'
             ).format(float(selected["lat"]), float(selected["lon"]))
             try:
                 payload = await _overpass_query(client, fallback_query)
-            except (httpx.HTTPError, ValueError, TypeError):
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError):
                 return _offline_city_locations(city) or {
                     "city": city, "locations": [], "count": 0,
                     "source": "FairFare location lookup",
@@ -491,7 +491,7 @@ async def list_city_locations(city: str) -> dict:
             fallback_query = (
                 '[out:json][timeout:25];'
                 '(nwr["name"](around:15000,{},{}););'
-                'out center tags 700;'
+                'out center tags;'
             ).format(center_lat, center_lon)
             fallback_payload = await _overpass_query(client, fallback_query)
         except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
