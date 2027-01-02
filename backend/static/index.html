@@ -171,7 +171,7 @@
       for(const select of [pickupSelect,dropSelect]){
         select.replaceChildren();
         const first=document.createElement("option");first.value="";first.textContent="Choose a location";select.appendChild(first);
-        locations.forEach(item=>{const option=document.createElement("option");option.value=item.label;option.textContent=item.label+(item.category?" · "+item.category:"");select.appendChild(option);});
+        locations.forEach(item=>{const option=document.createElement("option");option.value=item.label;option.textContent=item.label+(item.category?" · "+item.category:"");if(item.lat!==null&&item.lat!==undefined&&item.lon!==null&&item.lon!==undefined){option.dataset.latitude=item.lat;option.dataset.longitude=item.lon;}select.appendChild(option);});
         select.disabled=locations.length===0;
       }
     }
@@ -213,7 +213,12 @@
       event.preventDefault();errorBox.style.display="none";errorBox.textContent="";result.style.display="none";btn.disabled=true;btn.textContent="Finding route…";
       errorBox.style.display="block";errorBox.style.color="#684d16";errorBox.textContent="Searching for both locations and calculating the road route. This may take a little time…";
       const originInput=document.getElementById("origin"),destinationInput=document.getElementById("destination"),cityInput=document.getElementById("city");
-      const payload={origin:originInput.value.trim(),destination:destinationInput.value.trim(),city_context:selectedCity?.label||null};
+      const pickupOption=pickupSelect.selectedOptions[0],dropOption=dropSelect.selectedOptions[0];
+      const payload={origin:pickupOption?.value||originInput.value.trim(),destination:dropOption?.value||destinationInput.value.trim(),city_context:selectedCity?.label||null};
+      if(pickupOption?.dataset.latitude&&dropOption?.dataset.latitude){
+        payload.origin_coordinates={latitude:Number(pickupOption.dataset.latitude),longitude:Number(pickupOption.dataset.longitude)};
+        payload.destination_coordinates={latitude:Number(dropOption.dataset.latitude),longitude:Number(dropOption.dataset.longitude)};
+      }
       if(payload.origin.length<3||payload.destination.length<3){
         errorBox.style.color="#a32929";errorBox.textContent="Please enter both pickup and destination locations (at least 3 characters each).";errorBox.style.display="block";btn.disabled=false;btn.textContent="Find route and distance";return;
       }
