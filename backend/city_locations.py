@@ -378,7 +378,7 @@ def _offline_city_locations(city: str) -> dict | None:
     return {
         "city": name,
         "locations": locations,
-        "count": 1,
+        "count": len(locations),
         "source": "FairFare offline city catalogue",
         "coverage_note": "Offline reference places are shown; coverage is limited and not every locality is included.",
     }
@@ -440,9 +440,9 @@ async def list_city_locations(city: str) -> dict:
             payload = await _overpass_query(client, query)
         except (httpx.HTTPError, ValueError, TypeError):
             fallback_query = (
-                '[out:json][timeout:25];'
-                '(nwr["name"](around:15000,{},{}););'
-                'out center tags 700;'
+                '[out:json][timeout:45];'
+                '(nwr["name"](around:30000,{},{}););'
+                'out center tags 5000;'
             ).format(float(selected["lat"]), float(selected["lon"]))
             try:
                 payload = await _overpass_query(client, fallback_query)
