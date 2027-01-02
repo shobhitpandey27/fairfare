@@ -332,6 +332,47 @@ async def list_city_locations(city: str) -> dict:
             "lat": lat, "lon": lon, "osm_type": element.get("type"),
             "osm_id": element.get("id"),
         })
+    # Nominatim can return a city record whose administrative boundary has
+    # incomplete POI coverage. Retry around its centre so the selectors do not
+    # remain empty when nearby named OSM places are available.
+    if not locations:
+        try:
+            center_lat, center_lon = float(selected["lat"]), float(selected["lon"])
+            fallback_query = (
+                '[out:json][timeout:25];'
+                '(nwr["name"](around:15000,{},{}););'
+                'out center tags 700;'
+            ).format(center_lat, center_lon)
+            fallback_response = await client.post(OVERPASS_URL, data={"data": fallback_query})
+            fallback_response.raise_for_status()
+            fallback_payload = fallback_response.json()
+        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+            fallback_payload = {"elements": []}
+
+        for element in fallback_payload.get("elements", []):
+            tags = element.get("tags") or {}
+            name = str(tags.get("name") or "").strip()
+            if not name:
+                continue
+            category = next((key for key in LOCATION_TAGS if tags.get(key)), "place")
+            category_value = str(tags.get(category) or category).replace("_", " ")
+            identity = re.sub(r"[^a-z0-9]", "", name.casefold())
+            if identity in seen:
+                continue
+            seen.add(identity)
+            center = element.get("center") or {}
+            lat = element.get("lat", center.get("lat"))
+            lon = element.get("lon", center.get("lon"))
+            locations.append({
+                "name": name,
+                "label": "{}, {}, {}".format(name, _city_name(selected.get("address") or {}, city), (selected.get("address") or {}).get("state", "")),
+                "category": category_value,
+                "lat": lat,
+                "lon": lon,
+                "osm_type": element.get("type"),
+                "osm_id": element.get("id"),
+            })
+
     locations.sort(key=lambda item: (item["name"].casefold(), item["category"]))
     return {
         "city": _city_name(selected.get("address") or {}, city),
