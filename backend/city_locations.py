@@ -12,6 +12,37 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 HEADERS = {"User-Agent": "FairFareIndia/0.5 (educational route lookup prototype)"}
 INDIA_BBOX = (68.1, 6.5, 97.4, 35.7)
+
+# Reliable starter catalogue for commonly requested Indian cities. This keeps
+# core city selection independent of third-party geocoder uptime/rate limits.
+# Coordinates are city-centre reference points; neighbourhoods are loaded
+# separately by list_city_locations().
+CORE_CITIES = [
+    ("Delhi", "Delhi", 28.6139, 77.2090),
+    ("Mumbai", "Maharashtra", 19.0760, 72.8777),
+    ("New Delhi", "Delhi", 28.6139, 77.2090),
+    ("Agra", "Uttar Pradesh", 27.1767, 78.0081),
+    ("Mathura", "Uttar Pradesh", 27.4924, 77.6737),
+    ("Greater Noida", "Uttar Pradesh", 28.4744, 77.5040),
+    ("Noida", "Uttar Pradesh", 28.5355, 77.3910),
+    ("Indore", "Madhya Pradesh", 22.7196, 75.8577),
+    ("Jaipur", "Rajasthan", 26.9124, 75.7873),
+    ("Lucknow", "Uttar Pradesh", 26.8467, 80.9462),
+    ("Varanasi", "Uttar Pradesh", 25.3176, 82.9739),
+    ("Bhopal", "Madhya Pradesh", 23.2599, 77.4126),
+    ("Pune", "Maharashtra", 18.5204, 73.8567),
+    ("Bengaluru", "Karnataka", 12.9716, 77.5946),
+    ("Hyderabad", "Telangana", 17.3850, 78.4867),
+    ("Chennai", "Tamil Nadu", 13.0827, 80.2707),
+    ("Kolkata", "West Bengal", 22.5726, 88.3639),
+    ("Ahmedabad", "Gujarat", 23.0225, 72.5714),
+    ("Surat", "Gujarat", 21.1702, 72.8311),
+    ("Chandigarh", "Chandigarh", 30.7333, 76.7794),
+    ("Gurugram", "Haryana", 28.4595, 77.0266),
+    ("Faridabad", "Haryana", 28.4089, 77.3178),
+    ("Amritsar", "Punjab", 31.6340, 74.8723),
+    ("Dehradun", "Uttarakhand", 30.3165, 78.0322),
+]
 LOCATION_TAGS = (
     "amenity", "shop", "tourism", "leisure", "public_transport", "railway",
     "highway", "place", "historic", "aeroway", "office", "healthcare",
@@ -36,6 +67,23 @@ async def search_cities(query: str) -> list[dict]:
     query = query.strip()
     if len(query) < 2:
         return []
+    normalized_query = re.sub(r"[^a-z0-9]", "", query.casefold())
+    core_matches = []
+    for name, state, lat, lon in CORE_CITIES:
+        normalized_name = re.sub(r"[^a-z0-9]", "", name.casefold())
+        if normalized_name.startswith(normalized_query):
+            core_matches.append({
+                "name": name,
+                "state": state,
+                "label": "{}, {}, India".format(name, state),
+                "display_name": "{}, {}, India".format(name, state),
+                "lat": lat,
+                "lon": lon,
+                "osm_type": None,
+                "osm_id": None,
+            })
+    if core_matches:
+        return core_matches
     timeout = httpx.Timeout(12.0, connect=5.0)
     async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
         try:
