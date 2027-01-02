@@ -177,7 +177,7 @@
       event.preventDefault();errorBox.style.display="none";errorBox.textContent="";result.style.display="none";btn.disabled=true;btn.textContent="Finding route…";
       errorBox.style.display="block";errorBox.style.color="#684d16";errorBox.textContent="Searching for both locations and calculating the road route. This may take a little time…";
       const originInput=document.getElementById("origin"),destinationInput=document.getElementById("destination"),cityInput=document.getElementById("city");
-      const payload={origin:originInput.value.trim(),destination:destinationInput.value.trim()};
+      const payload={origin:originInput.value.trim(),destination:destinationInput.value.trim(),city_context:selectedCity?.label||null};
       if(payload.origin.length<3||payload.destination.length<3){
         errorBox.style.color="#a32929";errorBox.textContent="Please enter both pickup and destination locations (at least 3 characters each).";errorBox.style.display="block";btn.disabled=false;btn.textContent="Find route and distance";return;
       }
