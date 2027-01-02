@@ -5,6 +5,7 @@ administrative boundary (or its geocoded bounding box when no boundary relation
 is available) are loaded from Overpass. Results are provider data, not a claim
 that every address or POI in a city is present.
 """
+import asyncio
 import re
 import httpx
 
