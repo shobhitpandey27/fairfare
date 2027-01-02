@@ -33,6 +33,7 @@ class RouteRequest(BaseModel):
     origin: str = Field(min_length=3, max_length=200, description="Indian pickup address or place")
     destination: str = Field(min_length=3, max_length=200, description="Indian destination address or place")
     city_code: str | None = Field(default=None, description="Optional city registry code, e.g. mathura")
+    city_context: str | None = Field(default=None, max_length=200, description="Selected Indian city and state for route disambiguation")
 
 
 class FareCheckRequest(BaseModel):
@@ -107,7 +108,11 @@ async def read_route(request: RouteRequest) -> dict:
             raise HTTPException(status_code=404, detail="City is not in the registry yet.")
 
     try:
-        city_context = "{}, {}".format(city["city"], city["state"]) if request.city_code else None
+        city_context = (
+            "{}, {}".format(city["city"], city["state"])
+            if request.city_code
+            else request.city_context
+        )
         route = await get_route(request.origin, request.destination, city_context)
     except RouteLookupError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
