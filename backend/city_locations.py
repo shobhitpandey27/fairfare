@@ -371,6 +371,7 @@ async def list_city_locations(city: str) -> dict:
         return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap"}
     timeout = httpx.Timeout(35.0, connect=8.0)
     async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
+        selected = None
         try:
             response = await client.get(NOMINATIM_URL, params={
                 "q": city, "format": "jsonv2", "addressdetails": 1,
@@ -378,34 +379,23 @@ async def list_city_locations(city: str) -> dict:
             })
             response.raise_for_status()
             records = response.json()
-        except (httpx.HTTPError, ValueError):
-            selected = await _resolve_city_fallback(client, city)
-            if selected is None:
-                return _offline_city_locations(city) or {
-                    "city": city, "locations": [], "count": 0,
-                    "source": "FairFare offline catalogue",
-                    "error": "City lookup services are unavailable for this city.",
-                }
-            selected["osm_type"] = None
-            selected["osm_id"] = None
-            selected["boundingbox"] = []
-        else:
-            if selected is None:
             for item in records if isinstance(records, list) else []:
-            address = item.get("address") or {}
-            try:
-                lat, lon = float(item["lat"]), float(item["lon"])
-            except (KeyError, TypeError, ValueError):
-                continue
+                try:
+                    lat, lon = float(item["lat"]), float(item["lon"])
+                except (KeyError, TypeError, ValueError):
+                    continue
                 if _in_india(lat, lon):
                     selected = item
                     break
+        except (httpx.HTTPError, ValueError, TypeError):
+            pass
+
         if selected is None:
             selected = await _resolve_city_fallback(client, city)
         if selected is None:
             return _offline_city_locations(city) or {
                 "city": city, "locations": [], "count": 0,
-                "source": "FairFare offline catalogue",
+                "source": "FairFare location lookup",
                 "error": "City lookup services are unavailable for this city.",
             }
 
@@ -414,41 +404,34 @@ async def list_city_locations(city: str) -> dict:
         osm_type, osm_id = selected.get("osm_type"), selected.get("osm_id")
         if osm_type == "relation" and str(osm_id).isdigit():
             query_area = "area({})->.searchArea;".format(3600000000 + int(osm_id))
-            selector = "(nwr[\"name\"](area.searchArea););"
+            selector = '(nwr["name"](area.searchArea););'
         else:
             try:
                 south, north, west, east = map(float, bbox)
-                # Avoid accidentally querying an entire state/district-sized bbox.
                 if north - south > 1.0 or east - west > 1.0:
-                    raise ValueError("City boundary is too broad")
-                selector = "(nwr[\"name\"]({},{},{},{}););".format(south, west, north, east)
+                    raise ValueError("City boundary too broad")
+                selector = '(nwr["name"]({},{},{},{}););'.format(south, west, north, east)
             except (TypeError, ValueError):
-                lat, lon = float(selected["lat"]), float(selected["lon"])
-                selector = "(nwr[\"name\"](around:12000,{},{}););".format(lat, lon)
+                selector = '(nwr["name"](around:15000,{},{}););'.format(
+                    float(selected["lat"]), float(selected["lon"])
+                )
 
         query = "[out:json][timeout:30];{}{}out center tags 1000;".format(query_area, selector)
         try:
-            overpass = await _overpass_query(client, query)
-            overpass.raise_for_status()
-            payload = overpass.json()
-        except (httpx.HTTPError, ValueError):
-            # Boundary-wide Overpass queries can time out on busy public
-            # instances. Retry with a smaller radius around the city centre.
+            payload = await _overpass_query(client, query)
+        except (httpx.HTTPError, ValueError, TypeError):
+            fallback_query = (
+                '[out:json][timeout:25];'
+                '(nwr["name"](around:15000,{},{}););'
+                'out center tags 700;'
+            ).format(float(selected["lat"]), float(selected["lon"]))
             try:
-                center_lat, center_lon = float(selected["lat"]), float(selected["lon"])
-                fallback_query = (
-                    '[out:json][timeout:20];'
-                    '(nwr["name"](around:10000,{},{}););'
-                    'out center tags 500;'
-                ).format(center_lat, center_lon)
-                fallback_response = await _overpass_query(client, fallback_query)
-                fallback_response.raise_for_status()
-                payload = fallback_response.json()
-            except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                payload = await _overpass_query(client, fallback_query)
+            except (httpx.HTTPError, ValueError, TypeError):
                 return _offline_city_locations(city) or {
                     "city": city, "locations": [], "count": 0,
-                    "source": "FairFare offline catalogue",
-                    "error": "OpenStreetMap is unavailable and this city has no offline reference point yet.",
+                    "source": "FairFare location lookup",
+                    "error": "All public map data servers are temporarily unavailable.",
                 }
 
     locations, seen = [], set()
