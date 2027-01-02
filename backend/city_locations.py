@@ -72,7 +72,69 @@ async def search_cities(query: str) -> list[dict]:
             "display_name": label, "lat": lat, "lon": lon,
             "osm_type": props.get("osm_type"), "osm_id": props.get("osm_id"),
         })
+    # Photon can omit major administrative cities such as Delhi or return only
+    # nearby place names. Ask Nominatim for an exact Indian locality match before
+    # deciding that the city does not exist.
+    exact_query = re.sub(r"[^a-z0-9]", "", query.casefold())
+    has_exact_match = any(
+        re.sub(r"[^a-z0-9]", "", item["name"].casefold()) == exact_query
+        for item in output
+    )
+    if not has_exact_match:
+        async with httpx.AsyncClient(headers=HEADERS, timeout=timeout, follow_redirects=True) as client:
+            try:
+                response = await client.get(NOMINATIM_URL, params={
+                    "q": query, "format": "jsonv2", "addressdetails": 1,
+                    "countrycodes": "in", "limit": 10,
+                })
+                response.raise_for_status()
+                records = response.json()
+            except (httpx.HTTPError, ValueError, TypeError):
+                records = []
+
+        for item in records if isinstance(records, list) else []:
+            address = item.get("address") or {}
+            try:
+                lat, lon = float(item["lat"]), float(item["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not _in_india(lat, lon):
+                continue
+
+            item_name = str(item.get("name") or "").strip()
+            locality_values = [
+                str(address.get(key) or "").strip()
+                for key in ("city", "town", "municipality", "village", "state_district")
+            ]
+            exact_names = [item_name, *locality_values]
+            if not any(
+                re.sub(r"[^a-z0-9]", "", name.casefold()) == exact_query
+                for name in exact_names if name
+            ):
+                continue
+
+            name = item_name or next(
+                (value for value in locality_values if value), query
+            )
+            state = str(address.get("state") or "")
+            label = ", ".join(part for part in (name, state, "India") if part)
+            key = re.sub(r"[^a-z0-9]", "", label.casefold())
+            if key in seen:
+                continue
+            seen.add(key)
+            output.append({
+                "name": name, "state": state, "label": label,
+                "display_name": label, "lat": lat, "lon": lon,
+                "osm_type": item.get("osm_type"), "osm_id": item.get("osm_id"),
+            })
+
     if output:
+        # Prefer an exact city-name match over similarly named nearby places.
+        output.sort(key=lambda item: (
+            re.sub(r"[^a-z0-9]", "", item["name"].casefold()) != exact_query,
+            item["name"].casefold(),
+            item["state"].casefold(),
+        ))
         return output
 
     # If the user entered a state rather than a city, return cities/towns
