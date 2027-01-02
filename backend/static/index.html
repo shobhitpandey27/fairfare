@@ -18,7 +18,7 @@
     label{display:block;font-weight:650;font-size:.9rem;margin:15px 0 7px}input,select{width:100%;padding:13px 14px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;color:var(--ink);background:#fff}input:focus,select:focus{outline:3px solid #1769aa22;border-color:var(--blue)}
     button{width:100%;margin-top:20px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:700 1rem inherit;padding:14px;cursor:pointer}button:hover{background:#10588f}button:disabled{opacity:.6;cursor:wait}
     select{border:1px solid #c8d5e2;border-radius:10px;font:inherit;color:var(--ink);background:#fff}select:disabled{background:#f3f6f9;color:#7b8794;cursor:not-allowed}
-    .suggest-wrap{position:relative}.suggestions{display:none;position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:260px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px #102a4320}.suggestions.open{display:block}.suggestion-item{display:block;width:100%;margin:0;padding:11px 13px;text-align:left;border-radius:0;background:#fff;color:var(--ink);font:inherit;font-size:.9rem;border-bottom:1px solid #edf1f5}.suggestion-item:hover{background:#eef5fb;color:var(--navy)}.suggestion-status{padding:10px 13px;color:var(--muted);font-size:.82rem}.hint{font-size:.82rem;color:var(--muted);margin:10px 0 0}.fare-check{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}.fare-check select,.fare-check input{width:100%;padding:12px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;background:#fff}.fare-output{display:none;margin-top:14px;padding:14px;border-radius:12px;background:#eef5fb}.notice{background:#fff8e8;border:1px solid #f0d9a4;border-radius:12px;padding:14px;color:#684d16;font-size:.9rem;margin-top:18px}
+    .city-picker{display:grid;grid-template-columns:minmax(135px,.8fr) minmax(0,1.2fr);gap:12px;margin-top:8px}.city-panel{min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}.city-panel h3{margin:0;padding:11px 12px;background:#f3f7fb;border-bottom:1px solid var(--line);font-size:.9rem}.choice-list{max-height:310px;overflow-y:auto;padding:5px}.choice-button{display:block;width:100%;margin:0;padding:9px 10px;text-align:left;border:0;border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:.88rem;cursor:pointer}.choice-button:hover{background:#eef5fb}.choice-button.active{background:#e5f1fb;color:#10588f;font-weight:700}.picker-empty{padding:8px 10px;margin:0;color:var(--muted);font-size:.85rem}@media(max-width:480px){.city-picker{grid-template-columns:minmax(110px,.85fr) minmax(0,1.15fr);gap:8px}.choice-button{font-size:.82rem;padding:8px}}.hint{font-size:.82rem;color:var(--muted);margin:10px 0 0}.fare-check{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}.fare-check select,.fare-check input{width:100%;padding:12px;border:1px solid #c8d5e2;border-radius:10px;font:inherit;background:#fff}.fare-output{display:none;margin-top:14px;padding:14px;border-radius:12px;background:#eef5fb}.notice{background:#fff8e8;border:1px solid #f0d9a4;border-radius:12px;padding:14px;color:#684d16;font-size:.9rem;margin-top:18px}
     .result{display:none;margin-top:20px;border-top:1px solid var(--line);padding-top:18px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.metric{background:#f1f6fb;border-radius:12px;padding:14px}.metric strong{display:block;font-size:1.45rem;color:var(--navy)}.metric span{font-size:.82rem;color:var(--muted)}
     #routeMap{height:380px;width:100%;border-radius:14px;border:1px solid var(--line);margin:18px 0;z-index:1}.map-heading{margin:18px 0 8px;font-size:1rem}
     .route-line{border-left:2px solid #b9cddd;margin:12px 0 12px 7px;padding:0 0 0 18px}.route-line div{margin:8px 0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--blue);margin-left:-23px;margin-right:12px}
@@ -36,9 +36,12 @@
       <section class="card">
         <h2>Plan your journey</h2><p class="sub">Choose your city first, then select pickup and drop locations from its list.</p>
         <form id="routeForm">
-          <label for="citySearch">1. Select your city</label>
-          <div class="suggest-wrap"><input id="citySearch" autocomplete="off" placeholder="Enter a city, e.g. Mathura or Indore" minlength="2" maxlength="100" required aria-autocomplete="list" aria-controls="citySuggestions"><div id="citySuggestions" class="suggestions" role="listbox"></div></div>
-          <p class="hint" id="cityStatus">Choose a city suggestion to load its available mapped locations.</p>
+          <label>1. Select your state or union territory</label>
+          <div class="city-picker">
+            <div class="city-panel"><h3>States &amp; UTs</h3><div id="stateList" class="choice-list" role="listbox" aria-label="Indian states and union territories"></div></div>
+            <div class="city-panel"><h3>Cities</h3><div id="cityList" class="choice-list city-list" role="listbox" aria-label="Cities in selected state"><p class="picker-empty">Choose a state to see its cities.</p></div></div>
+          </div>
+          <p class="hint" id="cityStatus">Select a state, then click a city to load its mapped pickup and drop locations.</p>
           <label for="origin">2. Choose pickup location</label>
           <select id="origin" name="origin" required disabled><option value="">Select a city first</option></select>
           <label for="destination">3. Choose drop location</label>
@@ -117,14 +120,52 @@
       requestAnimationFrame(()=>routeMap.invalidateSize());
     }
 
-    const cityInput=document.getElementById("citySearch");
-    const citySuggestions=document.getElementById("citySuggestions");
+    const stateList=document.getElementById("stateList");
+    const cityList=document.getElementById("cityList");
     const cityStatus=document.getElementById("cityStatus");
     const pickupSelect=document.getElementById("origin");
     const dropSelect=document.getElementById("destination");
-    let cityTimer=null,cityController=null,selectedCity=null,cityRegistry=[];
+    let selectedCity=null,cityRegistry=[];
     fetch("/cities").then(r=>r.ok?r.json():null).then(data=>{cityRegistry=data?.cities||[];}).catch(()=>{});
-    function closeCitySuggestions(){citySuggestions.classList.remove("open");citySuggestions.replaceChildren();}
+    const cityDirectory={
+      "Andhra Pradesh":["Visakhapatnam","Vijayawada","Guntur","Nellore","Kurnool","Tirupati","Rajahmundry","Kakinada","Kadapa","Anantapur"],
+      "Arunachal Pradesh":["Itanagar","Naharlagun","Pasighat","Tawang","Ziro"],
+      "Assam":["Guwahati","Dibrugarh","Silchar","Jorhat","Tezpur","Nagaon","Tinsukia","Bongaigaon"],
+      "Bihar":["Patna","Gaya","Muzaffarpur","Bhagalpur","Darbhanga","Purnia","Bihar Sharif","Ara","Begusarai"],
+      "Chhattisgarh":["Raipur","Bhilai","Bilaspur","Korba","Durg","Rajnandgaon","Jagdalpur"],
+      "Goa":["Panaji","Margao","Vasco da Gama","Mapusa","Ponda"],
+      "Gujarat":["Ahmedabad","Surat","Vadodara","Rajkot","Gandhinagar","Bhavnagar","Jamnagar","Junagadh","Anand","Morbi","Navsari","Vapi"],
+      "Haryana":["Gurugram","Faridabad","Panipat","Ambala","Karnal","Hisar","Rohtak","Sonipat","Panchkula","Yamunanagar","Kurukshetra"],
+      "Himachal Pradesh":["Shimla","Dharamshala","Manali","Solan","Mandi","Kullu","Una","Hamirpur"],
+      "Jharkhand":["Ranchi","Jamshedpur","Dhanbad","Bokaro","Deoghar","Hazaribagh","Giridih"],
+      "Karnataka":["Bengaluru","Mysuru","Mangaluru","Hubballi","Dharwad","Belagavi","Kalaburagi","Davangere","Ballari","Shivamogga","Udupi","Tumakuru"],
+      "Kerala":["Thiruvananthapuram","Kochi","Kozhikode","Thrissur","Kollam","Alappuzha","Palakkad","Kannur","Kottayam","Malappuram"],
+      "Madhya Pradesh":["Bhopal","Indore","Jabalpur","Gwalior","Ujjain","Sagar","Dewas","Satna","Ratlam","Rewa","Burhanpur","Khandwa"],
+      "Maharashtra":["Mumbai","Pune","Nagpur","Nashik","Thane","Navi Mumbai","Chhatrapati Sambhajinagar","Kolhapur","Solapur","Amravati","Sangli","Jalgaon","Latur","Nanded"],
+      "Manipur":["Imphal","Thoubal","Bishnupur","Churachandpur"],
+      "Meghalaya":["Shillong","Tura","Jowai","Nongpoh"],
+      "Mizoram":["Aizawl","Lunglei","Champhai","Kolasib"],
+      "Nagaland":["Kohima","Dimapur","Mokokchung","Tuensang"],
+      "Odisha":["Bhubaneswar","Cuttack","Rourkela","Berhampur","Sambalpur","Puri","Balasore","Baripada","Jharsuguda"],
+      "Punjab":["Ludhiana","Amritsar","Jalandhar","Patiala","Bathinda","Mohali","Pathankot","Hoshiarpur","Moga","Phagwara"],
+      "Rajasthan":["Jaipur","Jodhpur","Udaipur","Kota","Ajmer","Bikaner","Alwar","Bharatpur","Sikar","Jaisalmer","Bhilwara","Sri Ganganagar"],
+      "Sikkim":["Gangtok","Namchi","Gyalshing","Mangan"],
+      "Tamil Nadu":["Chennai","Coimbatore","Madurai","Tiruchirappalli","Salem","Tiruppur","Erode","Vellore","Thoothukudi","Thanjavur","Dindigul","Tirunelveli","Kanchipuram"],
+      "Telangana":["Hyderabad","Warangal","Karimnagar","Nizamabad","Khammam","Ramagundam","Mahbubnagar","Siddipet"],
+      "Tripura":["Agartala","Udaipur","Dharmanagar","Kailasahar"],
+      "Uttar Pradesh":["Lucknow","Kanpur","Agra","Varanasi","Prayagraj","Ghaziabad","Noida","Greater Noida","Mathura","Meerut","Bareilly","Aligarh","Moradabad","Gorakhpur","Jhansi","Firozabad","Ayodhya","Saharanpur","Muzaffarnagar","Etawah"],
+      "Uttarakhand":["Dehradun","Haridwar","Rishikesh","Haldwani","Roorkee","Kashipur","Rudrapur","Nainital"],
+      "West Bengal":["Kolkata","Howrah","Durgapur","Asansol","Siliguri","Darjeeling","Kharagpur","Haldia","Bardhaman","Malda"],
+      "Andaman and Nicobar Islands":["Port Blair","Sri Vijaya Puram","Diglipur"],
+      "Chandigarh":["Chandigarh"],
+      "Dadra and Nagar Haveli and Daman and Diu":["Silvassa","Daman","Diu"],
+      "Delhi":["Delhi","New Delhi"],
+      "Jammu and Kashmir":["Srinagar","Jammu","Anantnag","Baramulla","Udhampur","Kathua"],
+      "Ladakh":["Leh","Kargil"],
+      "Lakshadweep":["Kavaratti","Agatti","Minicoy"],
+      "Puducherry":["Puducherry","Karaikal","Mahe","Yanam"]
+    };
+    function closeCitySuggestions(){cityList.replaceChildren();const empty=document.createElement("p");empty.className="picker-empty";empty.textContent="Choose a state to see its cities.";cityList.appendChild(empty);}
     function setSelectLoading(select,message){select.replaceChildren();const option=document.createElement("option");option.value="";option.textContent=message;select.appendChild(option);select.disabled=true;}
     function populateLocations(locations){
       for(const select of [pickupSelect,dropSelect]){
@@ -134,30 +175,26 @@
         select.disabled=locations.length===0;
       }
     }
-    cityInput.addEventListener("input",()=>{
-      clearTimeout(cityTimer);if(cityController)cityController.abort();
+    function renderCities(state,activeButton){
+      stateList.querySelectorAll(".choice-button").forEach(button=>button.classList.toggle("active",button===activeButton));
+      cityList.replaceChildren();
+      (cityDirectory[state]||[]).forEach(name=>{
+        const button=document.createElement("button");button.type="button";button.className="choice-button";button.textContent=name;
+        button.addEventListener("click",()=>selectCity({name,state,label:name+", "+state+", India"}));
+        cityList.appendChild(button);
+      });
+      cityStatus.textContent="Choose a city in "+state+" to load its mapped pickup and drop locations.";
+    }
+    Object.keys(cityDirectory).sort().forEach(state=>{
+      const button=document.createElement("button");button.type="button";button.className="choice-button";button.textContent=state;
+      button.addEventListener("click",()=>renderCities(state,button));stateList.appendChild(button);
+    });
+    function resetJourneySelection(){
       selectedCity=null;document.getElementById("city").value="";
       setSelectLoading(pickupSelect,"Select a city first");setSelectLoading(dropSelect,"Select a city first");
-      cityStatus.textContent="Search for your city, then select the matching result.";
-      const query=cityInput.value.trim();if(query.length<2){closeCitySuggestions();return;}
-      citySuggestions.replaceChildren();const status=document.createElement("div");status.className="suggestion-status";status.textContent="Finding cities in India…";citySuggestions.appendChild(status);citySuggestions.classList.add("open");
-      cityTimer=setTimeout(async()=>{
-        cityController=new AbortController();
-        try{
-          const response=await fetch("/city-search?q="+encodeURIComponent(query),{signal:cityController.signal});
-          if(!response.ok)throw new Error("City search is unavailable");
-          const data=await response.json();citySuggestions.replaceChildren();
-          if(!data.cities?.length){const empty=document.createElement("div");empty.className="suggestion-status";empty.textContent="No matching Indian city found. Try another spelling.";citySuggestions.appendChild(empty);}
-          else data.cities.forEach(city=>{
-            const option=document.createElement("button");option.type="button";option.className="suggestion-item";option.textContent=city.label;
-            option.addEventListener("click",()=>selectCity(city));citySuggestions.appendChild(option);
-          });
-          citySuggestions.classList.add("open");
-        }catch(error){if(error.name==="AbortError")return;citySuggestions.replaceChildren();const note=document.createElement("div");note.className="suggestion-status";note.textContent="City search is temporarily unavailable. Please try again.";citySuggestions.appendChild(note);citySuggestions.classList.add("open");}
-      },350);
-    });
+    }
     async function selectCity(city){
-      selectedCity=city;cityInput.value=city.label;closeCitySuggestions();
+      selectedCity=city;cityList.querySelectorAll(".choice-button").forEach(button=>button.classList.toggle("active",button.textContent===city.name));
       const registered=cityRegistry.find(item=>(item.city||"").toLowerCase()===city.name.toLowerCase()||(item.city_code||"").toLowerCase()===city.name.toLowerCase());
       document.getElementById("city").value=registered?.city_code||"";
       setSelectLoading(pickupSelect,"Loading locations…");setSelectLoading(dropSelect,"Loading locations…");
@@ -170,7 +207,6 @@
         cityStatus.textContent=data.count+" mapped locations loaded for "+city.label+". "+(data.coverage_note||"");
       }catch(error){setSelectLoading(pickupSelect,"Locations unavailable");setSelectLoading(dropSelect,"Locations unavailable");cityStatus.textContent=error.message;}
     }
-    document.addEventListener("click",event=>{if(!citySuggestions.contains(event.target)&&event.target!==cityInput)closeCitySuggestions();});
     let lastRoute=null;
     const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
     form.addEventListener("submit",async event=>{
