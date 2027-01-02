@@ -248,6 +248,39 @@ async def search_cities(query: str) -> list[dict]:
     return state_results[:200]
 
 
+def _offline_city_locations(city: str) -> dict | None:
+    """Return a clearly labelled city-centre fallback when OSM is unavailable."""
+    requested = re.sub(r"[^a-z0-9]", "", city.split(",")[0].casefold())
+    match = next(
+        (item for item in CORE_CITIES
+         if re.sub(r"[^a-z0-9]", "", item[0].casefold()) == requested),
+        None,
+    )
+    if match is None:
+        return None
+    name, state, lat, lon = match
+    label = "{}, {}, India (city-centre reference)".format(name, state)
+    locations = [{
+        "name": "{} city centre".format(name),
+        "label": label,
+        "category": "city-centre reference",
+        "lat": lat,
+        "lon": lon,
+        "osm_type": None,
+        "osm_id": None,
+    }]
+    return {
+        "city": name,
+        "locations": locations,
+        "count": 1,
+        "source": "FairFare offline city catalogue",
+        "coverage_note": (
+            "OpenStreetMap is unavailable. This is a city-centre reference point, "
+            "not a verified pickup landmark or street address."
+        ),
+    }
+
+
 async def list_city_locations(city: str) -> dict:
     city = city.strip()
     if len(city) < 2:
@@ -262,7 +295,11 @@ async def list_city_locations(city: str) -> dict:
             response.raise_for_status()
             records = response.json()
         except (httpx.HTTPError, ValueError):
-            return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "City lookup is temporarily unavailable."}
+            return _offline_city_locations(city) or {
+                "city": city, "locations": [], "count": 0,
+                "source": "FairFare offline catalogue",
+                "error": "OpenStreetMap is unavailable and this city has no offline reference point yet.",
+            }
 
         selected = None
         for item in records if isinstance(records, list) else []:
@@ -275,7 +312,11 @@ async def list_city_locations(city: str) -> dict:
                 selected = item
                 break
         if selected is None:
-            return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "We couldn't identify that city in India. Choose a city suggestion."}
+            return _offline_city_locations(city) or {
+                "city": city, "locations": [], "count": 0,
+                "source": "FairFare offline catalogue",
+                "error": "This city is not yet in the offline location catalogue.",
+            }
 
         bbox = selected.get("boundingbox") or []
         query_area = ""
@@ -313,7 +354,11 @@ async def list_city_locations(city: str) -> dict:
                 fallback_response.raise_for_status()
                 payload = fallback_response.json()
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
-                return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "OpenStreetMap is temporarily unavailable. Please retry in a minute."}
+                return _offline_city_locations(city) or {
+                    "city": city, "locations": [], "count": 0,
+                    "source": "FairFare offline catalogue",
+                    "error": "OpenStreetMap is unavailable and this city has no offline reference point yet.",
+                }
 
     locations, seen = [], set()
     for element in payload.get("elements", []):
