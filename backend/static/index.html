@@ -44,6 +44,8 @@
           <p class="hint" id="cityStatus">Select a state, then click a city to load its mapped pickup and drop locations.</p>
           <label for="origin">2. Choose pickup location</label>
           <select id="origin" name="origin" required disabled><option value="">Select a city first</option></select>
+          <button id="liveLocationBtn" type="button" style="margin-top:9px;background:#137c55">Use my live location</button>
+          <p class="hint" id="liveLocationStatus" aria-live="polite">Allow location access when your browser asks. Works on the secure HTTPS website.</p>
           <label for="destination">3. Choose drop location</label>
           <select id="destination" name="destination" required disabled><option value="">Select a city first</option></select>
           <input id="city" name="city_code" type="hidden" value="">
@@ -212,6 +214,37 @@
         cityStatus.textContent=data.count+" mapped locations loaded for "+city.label+". "+(data.coverage_note||"");
       }catch(error){setSelectLoading(pickupSelect,"Locations unavailable");setSelectLoading(dropSelect,"Locations unavailable");cityStatus.textContent=error.message;}
     }
+    const liveLocationBtn=document.getElementById("liveLocationBtn");
+    const liveLocationStatus=document.getElementById("liveLocationStatus");
+    liveLocationBtn.addEventListener("click",()=>{
+      if(!window.isSecureContext||!navigator.geolocation){
+        liveLocationStatus.textContent="Live location needs browser location support and a secure HTTPS connection. Open the Render HTTPS website and try again.";
+        return;
+      }
+      liveLocationBtn.disabled=true;liveLocationBtn.textContent="Getting your location…";
+      liveLocationStatus.textContent="Waiting for browser location permission…";
+      navigator.geolocation.getCurrentPosition(position=>{
+        const {latitude,longitude,accuracy}=position.coords;
+        if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<6||latitude>38||longitude<68||longitude>98){
+          liveLocationStatus.textContent="The detected location is outside India. Choose a pickup location manually.";
+          liveLocationBtn.disabled=false;liveLocationBtn.textContent="Use my live location";return;
+        }
+        const label="My current location (GPS)";
+        const option=document.createElement("option");option.value=label;
+        option.textContent=label+" · ±"+Math.round(accuracy)+" m";
+        option.dataset.latitude=latitude;option.dataset.longitude=longitude;
+        const existing=Array.from(pickupSelect.options).find(item=>item.value===label);
+        if(existing)existing.remove();
+        pickupSelect.add(option,1);pickupSelect.value=label;pickupSelect.disabled=false;
+        liveLocationStatus.textContent="Live location added as pickup (accuracy approximately "+Math.round(accuracy)+" m). Select your drop location and find the route.";
+        liveLocationBtn.disabled=false;liveLocationBtn.textContent="Update live location";
+      },error=>{
+        const messages={1:"Location permission was denied. Allow location access for this site in your browser's address-bar settings, then retry.",2:"Your device could not determine its location. Turn on device location services and retry.",3:"Location request timed out. Check GPS/location services and retry."};
+        liveLocationStatus.textContent=messages[error.code]||"Could not get your live location. Check browser and device location settings.";
+        liveLocationBtn.disabled=false;liveLocationBtn.textContent="Use my live location";
+      },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+    });
+
     let lastRoute=null;
     const form=document.getElementById("routeForm"),btn=document.getElementById("submitBtn"),errorBox=document.getElementById("error"),result=document.getElementById("result");
     form.addEventListener("submit",async event=>{
