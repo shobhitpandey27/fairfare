@@ -77,7 +77,14 @@ async def read_city_search(q: str = Query(min_length=2, max_length=100)) -> dict
 @app.get("/city-locations")
 async def read_city_locations(city: str = Query(min_length=2, max_length=160)) -> dict:
     """List mapped places within a selected Indian city."""
-    return await list_city_locations(city)
+    try:
+        return await list_city_locations(city)
+    except Exception as exc:
+        # Keep provider failures as structured JSON instead of leaking a plain-text 500.
+        raise HTTPException(
+            status_code=503,
+            detail="Location providers are temporarily unavailable. Please retry shortly."
+        ) from exc
 
 
 @app.get("/suggest")
