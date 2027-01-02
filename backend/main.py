@@ -34,6 +34,8 @@ class RouteRequest(BaseModel):
     destination: str = Field(min_length=3, max_length=200, description="Indian destination address or place")
     city_code: str | None = Field(default=None, description="Optional city registry code, e.g. mathura")
     city_context: str | None = Field(default=None, max_length=200, description="Selected Indian city and state for route disambiguation")
+    origin_coordinates: dict | None = None
+    destination_coordinates: dict | None = None
 
 
 class FareCheckRequest(BaseModel):
@@ -113,7 +115,7 @@ async def read_route(request: RouteRequest) -> dict:
             if request.city_code
             else request.city_context
         )
-        route = await get_route(request.origin, request.destination, city_context)
+        route = await get_route(request.origin, request.destination, city_context, request.origin_coordinates, request.destination_coordinates)
     except RouteLookupError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
