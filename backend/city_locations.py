@@ -13,6 +13,8 @@ OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.nchc.org.tw/api/interpreter",
+    "https://overpass.openstreetmap.ru/api/interpreter",
 ]
 HEADERS = {"User-Agent": "FairFareIndia/0.5 (educational route lookup prototype)"}
 INDIA_BBOX = (68.1, 6.5, 97.4, 35.7)
@@ -56,19 +58,35 @@ LOCATION_TAGS = (
 
 
 async def _overpass_query(client: httpx.AsyncClient, query: str) -> dict:
-    """Try independent public Overpass instances for any selected Indian city."""
-    last_error = None
-    for endpoint in OVERPASS_URLS:
-        try:
-            response = await client.post(endpoint, data={"data": query})
-            response.raise_for_status()
-            payload = response.json()
-            if isinstance(payload, dict) and isinstance(payload.get("elements"), list):
-                return payload
-        except (httpx.HTTPError, ValueError, TypeError) as exc:
-            last_error = exc
-    raise httpx.HTTPError("All public Overpass instances failed") from last_error
+    """Query public Overpass mirrors concurrently; return the first valid response."""
+    async def request_one(endpoint: str):
+        response = await client.post(endpoint, data={"data": query}, timeout=18.0)
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("elements"), list):
+            raise ValueError("Invalid Overpass response")
+        return payload
 
+    tasks = [asyncio.create_task(request_one(endpoint)) for endpoint in OVERPASS_URLS]
+    try:
+        pending = set(tasks)
+        errors = []
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                try:
+                    result = task.result()
+                    for other in pending:
+                        other.cancel()
+                    return result
+                except Exception as exc:
+                    errors.append(exc)
+        raise httpx.HTTPError("All public Overpass instances failed") from (errors[-1] if errors else None)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 async def _resolve_city_fallback(client: httpx.AsyncClient, city: str) -> dict | None:
     """Resolve a city via Photon or the built-in city-centre index."""
@@ -416,7 +434,7 @@ async def list_city_locations(city: str) -> dict:
                     float(selected["lat"]), float(selected["lon"])
                 )
 
-        query = "[out:json][timeout:30];{}{}out center tags 1000;".format(query_area, selector)
+        query = "[out:json][timeout:30];{}{}out center tags 5000;".format(query_area, selector)
         try:
             payload = await _overpass_query(client, query)
         except (httpx.HTTPError, ValueError, TypeError):
