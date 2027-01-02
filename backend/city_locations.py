@@ -273,7 +273,27 @@ def _offline_city_locations(city: str) -> dict | None:
         ("AIIMS Delhi", "hospital", 28.5672, 77.2100),
         ("Anand Vihar ISBT", "bus terminal", 28.6469, 77.3160),
     ]
-    if name.casefold() in {"delhi", "new delhi"}:
+    greater_noida_places = [
+        ("Pari Chowk", "major junction", 28.4652, 77.5080),
+        ("India Expo Centre and Mart", "exhibition centre", 28.4630, 77.5000),
+        ("Knowledge Park I", "education area", 28.4585, 77.5035),
+        ("Knowledge Park II", "education area", 28.4565, 77.4970),
+        ("Knowledge Park III", "education area", 28.4525, 77.4890),
+        ("Alpha 1 Metro Station", "metro station", 28.4707, 77.5040),
+        ("Delta 1 Metro Station", "metro station", 28.4820, 77.5050),
+        ("City Park", "public park", 28.4720, 77.5070),
+        ("Gaur City Mall", "shopping mall", 28.6080, 77.4350),
+        ("Yatharth Super Speciality Hospital Greater Noida", "hospital", 28.4590, 77.4940),
+        ("Surajpur Wetland", "nature reserve", 28.5150, 77.4950),
+        ("Greater Noida Authority Office", "government office", 28.4740, 77.5030),
+    ]
+    if name.casefold() == "greater noida":
+        locations = [{
+            "name": place, "label": "{}, Greater Noida, India".format(place),
+            "category": category, "lat": plat, "lon": plon,
+            "osm_type": None, "osm_id": None,
+        } for place, category, plat, plon in greater_noida_places]
+    elif name.casefold() in {"delhi", "new delhi"}:
         locations = [{
             "name": place, "label": "{}, {}, India".format(place, name),
             "category": category, "lat": plat, "lon": plon,
