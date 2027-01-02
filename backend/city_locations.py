@@ -300,7 +300,20 @@ async def list_city_locations(city: str) -> dict:
             overpass.raise_for_status()
             payload = overpass.json()
         except (httpx.HTTPError, ValueError):
-            return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "The location directory is temporarily busy. Please try again."}
+            # Boundary-wide Overpass queries can time out on busy public
+            # instances. Retry with a smaller radius around the city centre.
+            try:
+                center_lat, center_lon = float(selected["lat"]), float(selected["lon"])
+                fallback_query = (
+                    '[out:json][timeout:20];'
+                    '(nwr["name"](around:10000,{},{}););'
+                    'out center tags 500;'
+                ).format(center_lat, center_lon)
+                fallback_response = await client.post(OVERPASS_URL, data={"data": fallback_query})
+                fallback_response.raise_for_status()
+                payload = fallback_response.json()
+            except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                return {"city": city, "locations": [], "count": 0, "source": "OpenStreetMap", "error": "OpenStreetMap is temporarily unavailable. Please retry in a minute."}
 
     locations, seen = [], set()
     for element in payload.get("elements", []):
