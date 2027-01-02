@@ -201,7 +201,12 @@
       cityStatus.textContent="Loading mapped places in "+city.label+"…";
       try{
         const response=await fetch("/city-locations?city="+encodeURIComponent(city.name+", "+city.state));
-        const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not load this city's locations.");
+        const raw=await response.text();
+        let data={};
+        try{data=raw?JSON.parse(raw):{};}catch(parseError){
+          throw new Error("Location service returned an invalid response (HTTP "+response.status+"). Please retry; the map provider may be temporarily unavailable.");
+        }
+        if(!response.ok)throw new Error(data.detail||data.error||"Could not load this city's locations (HTTP "+response.status+").");
         if(!data.locations?.length)throw new Error(data.error||"No mapped locations were returned for this city.");
         populateLocations(data.locations);
         cityStatus.textContent=data.count+" mapped locations loaded for "+city.label+". "+(data.coverage_note||"");
