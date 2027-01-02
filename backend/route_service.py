@@ -320,14 +320,29 @@ async def _geocode(
     )
 
 
+def _in_india_coords(lat: float, lon: float) -> bool:
+    return 6.5 <= lat <= 35.7 and 68.1 <= lon <= 97.4
+
+
 async def get_route(
-    origin: str, destination: str, city_context: str | None = None
+    origin: str, destination: str, city_context: str | None = None,
+    origin_coordinates: dict | None = None, destination_coordinates: dict | None = None
 ) -> dict:
     async with httpx.AsyncClient(
         headers=HEADERS, timeout=TIMEOUT, follow_redirects=True
     ) as client:
-        start = await _geocode(client, origin, city_context)
-        end = await _geocode(client, destination, city_context)
+        if origin_coordinates and destination_coordinates:
+            try:
+                start_lat, start_lon = float(origin_coordinates["latitude"]), float(origin_coordinates["longitude"])
+                end_lat, end_lon = float(destination_coordinates["latitude"]), float(destination_coordinates["longitude"])
+                if not (_in_india_coords(start_lat, start_lon) and _in_india_coords(end_lat, end_lon)):
+                    raise ValueError("Coordinates outside India")
+                start, end = (start_lon, start_lat, origin), (end_lon, end_lat, destination)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise RouteLookupError("The selected locations have invalid coordinates. Please select them again.") from exc
+        else:
+            start = await _geocode(client, origin, city_context)
+            end = await _geocode(client, destination, city_context)
         tomtom_key = os.getenv("TOMTOM_API_KEY", "").strip()
         if tomtom_key:
             tomtom_locations = "{},{}:{},{}".format(
