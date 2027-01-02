@@ -284,10 +284,9 @@ async def search_cities(query: str) -> list[dict]:
             "out center tags 500;"
         ).format(area_id)
         try:
-            response = await client.post(OVERPASS_URL, data={"data": overpass_query})
-            response.raise_for_status()
-            elements = response.json().get("elements", [])
-        except (httpx.HTTPError, ValueError, TypeError):
+            payload = await _overpass_query(client, overpass_query)
+            elements = payload.get("elements", [])
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
             return []
 
     state_name = str((state.get("address") or {}).get("state") or query).strip()
@@ -494,10 +493,8 @@ async def list_city_locations(city: str) -> dict:
                 '(nwr["name"](around:15000,{},{}););'
                 'out center tags 700;'
             ).format(center_lat, center_lon)
-            fallback_response = await _overpass_query(client, fallback_query)
-            fallback_response.raise_for_status()
-            fallback_payload = fallback_response.json()
-        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+            fallback_payload = await _overpass_query(client, fallback_query)
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
             fallback_payload = {"elements": []}
 
         for element in fallback_payload.get("elements", []):
